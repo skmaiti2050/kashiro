@@ -74,6 +74,13 @@ describe('LlmClient.rewrite', () => {
     }
   });
 
+  it('a Hindi paragraph sends the Hindi system message', async () => {
+    const fetch = fakeFetch('UNCHANGED');
+    await client(fetch).rewrite('यह वाक्य ठीक है।', 'business', 'Indian', 'hi', live());
+    expect(messagesOf(fetch)[0].content).toBe(rewriteInstructions('business', 'Indian', 'hi'));
+    expect(messagesOf(fetch)[0].content).toMatch(/^Rewrite one Hindi sentence/);
+  });
+
   it("the system message holds the goal's and the document's English variant's instructions", async () => {
     const fetch = fakeFetch('UNCHANGED');
     await client(fetch).rewrite(SENTENCE, 'academic', 'British', 'en', live());
