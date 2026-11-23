@@ -163,7 +163,7 @@ async function main(): Promise<void> {
           let verdict: Row['verdict'];
           if (rewrite === null) verdict = 'unchanged';
           else if (onlyPunctuationChanged(text, rewrite)) verdict = 'punctuation only';
-          else verdict = passesGuard(text, rewrite, lockedTokens(text)).reason ?? 'passed';
+          else verdict = passesGuard(text, rewrite, lockedTokens(text), 'en').reason ?? 'passed';
           const serialCommaAdded = rewrite !== null && countOf(rewrite, SERIAL_COMMA) > countOf(text, SERIAL_COMMA);
           rows.push({ doc: doc.file, preset, variant, text, rewrite, seconds, firstTokenSeconds, promptTokens: timings?.prompt_n ?? 0, cachedTokens: timings?.cache_n ?? 0, serialCommaAdded, verdict });
           return rewrite;

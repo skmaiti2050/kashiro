@@ -50,6 +50,8 @@ export interface RewriteHost {
   joinBatch(id: string, batchId: string): void;
   accept(id: string): void;
   reject(id: string): void;
+  /** The language of the engine that checked this paragraph, or null when none is known. */
+  engineLanguage(paraId: number): string | null;
 }
 
 /**
@@ -107,7 +109,7 @@ export class HelperRewrites {
     this.sent.set(sentenceKey(paraId, span), now ?? '');
     if (rewrite === null) return null;
     if (now === null) throw new Error(`an accepted edit crosses the edge of sentence ${sentenceKey(paraId, span)}; it cannot be rewritten`);
-    const verdict = passesGuard(now, rewrite, lockedTokens(now));
+    const verdict = passesGuard(now, rewrite, lockedTokens(now), this.host.engineLanguage(paraId) ?? 'en');
     if (!verdict.ok) return verdict;
     const id = rewriteId(paraId, span);
     const candidate = rewriteCandidate(p, span, rewrite);

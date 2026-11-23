@@ -8,6 +8,7 @@ import { CheckSession } from '@/engine/session';
 import { createLinter, type RulesLinter } from '@/engine/linter';
 import { suggestRewrites, type Rewriter } from '@/engine/llm/suggest';
 import type { Candidate, Paragraph, Span } from '@/engine/types';
+import { devanagariEngines, fakeEngine } from '../../fixtures/fakeEngines';
 
 let linter: RulesLinter;
 beforeAll(async () => {
@@ -247,5 +248,26 @@ describe('carryRewritesFrom (a re-check keeps the AI results of unchanged paragr
       expect(after.outputText(0)).toBe(`${FIRST_REWRITE} ${SECOND_TEXT}`);
       expect(after.droppedAppliedRewrites()).toEqual([]);
     });
+  });
+});
+
+describe('a Hindi-engine session', () => {
+  const HINDI = 'कल हम लोग बाजार गया था।';
+  const startHindi = (text: string) =>
+    CheckSession.start(
+      [{ id: 0, text }],
+      { preset: 'business', variant: 'American', fallbackVariant: 'American', language: 'plaintext', dictionary: [] },
+      { linter, scriptEngines: devanagariEngines(fakeEngine()) },
+    );
+
+  it('guards a rewrite with the Hindi word lists', async () => {
+    const s = await startHindi(HINDI);
+    expect(s.addRewrite(0, { start: 0, end: HINDI.length }, 'कल हम लोग बाजार गए थे।')).toEqual({ ok: true });
+  });
+
+  it('counts a dropped नहीं as a changed negation', async () => {
+    const text = 'वह कल ऑफिस नहीं आएगा।';
+    const s = await startHindi(text);
+    expect(s.addRewrite(0, { start: 0, end: text.length }, 'वह कल ऑफिस आएगा।')).toEqual({ ok: false, reason: 'negation changed' });
   });
 });

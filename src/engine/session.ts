@@ -105,6 +105,7 @@ export class CheckSession {
       joinBatch: (id, batchId) => this.s.batchOf.set(id, batchId),
       accept: (id) => this.accept(id),
       reject: (id) => this.reject(id),
+      engineLanguage: (paraId) => this.engineOf(paraId)?.language ?? null,
     });
     this.s = { ...state, rewrites };
   }
