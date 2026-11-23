@@ -173,3 +173,8 @@ describe('passesGuard: Hindi spelling variants', () => {
     expect(passesGuard(original, 'हम हिन्दी सीख रहे हैं।', lockedTokens(original), 'hi')).toEqual({ ok: true });
   });
 });
+
+it('correcting बडा to बड़ा is not a variant switch', () => {
+  const original = 'वह बडा घर है।';
+  expect(passesGuard(original, 'वह बड़ा घर है।', lockedTokens(original), 'hi').reason).not.toBe('variant changed');
+});

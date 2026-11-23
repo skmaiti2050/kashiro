@@ -2,9 +2,13 @@ import { wordsOf } from '../words';
 
 // #1's provisional fold list, until its native-reviewed variant table lands (spec G5).
 
-/** The nukta, dropped: "ज़रूर" → "जरूर" (after NFC, precomposed ज़ U+095B is ज + U+093C). */
-const NUKTA = /़/gu;
+/**
+ * The optional Perso-Arabic nukta on क ख ग ज फ य, dropped: "ज़रूर" → "जरूर" (after NFC, precomposed
+ * ज़ U+095B is ज + U+093C). ड़ and ढ़ are letters of their own, so their nukta stays.
+ */
+const OPTIONAL_NUKTA = /(?<=[कखगजफय])़/gu;
 /** Chandrabindu, folded to anusvara: "माँ" → "मां". */
+// Some such pairs differ in meaning (हँस "laugh" / हंस "swan"); blocking those too fails safe.
 const CHANDRABINDU = /ँ/gu;
 /** Half न before a consonant, folded to anusvara: "हिन्दी" → "हिंदी". */
 const HALF_NA_BEFORE_CONSONANT = /न्(?=[क-ह])/gu;
@@ -14,7 +18,7 @@ const ANUSVARA = 'ं';
 export function variantKey(word: string): string {
   return word
     .normalize('NFC')
-    .replace(NUKTA, '')
+    .replace(OPTIONAL_NUKTA, '')
     .replace(CHANDRABINDU, ANUSVARA)
     .replace(HALF_NA_BEFORE_CONSONANT, ANUSVARA);
 }

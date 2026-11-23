@@ -15,6 +15,16 @@ describe('variantKey', () => {
     expect(variantKey('ज़रूर')).toBe(variantKey('जरूर'));
   });
 
+  it('ड़ and ढ़ are letters, not optional nukta variants', () => {
+    expect(variantKey('बड़ा')).not.toBe(variantKey('बडा'));
+    expect(variantKey('पढ़ना')).not.toBe(variantKey('पडना'));
+    expect(variantKey('ड़ा')).not.toBe(variantKey('डा'));
+  });
+
+  it('chandrabindu folds even where the pair differs in meaning (fails safe)', () => {
+    expect(variantKey('हँस')).toBe(variantKey('हंस'));
+  });
+
   it('कि and की are not variants', () => {
     expect(variantKey('कि')).not.toBe(variantKey('की'));
   });
