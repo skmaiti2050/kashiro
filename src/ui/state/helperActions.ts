@@ -22,9 +22,15 @@ export interface HelperHost {
   clock?: () => number;
 }
 
-/** The started writing helper (starting it on first use, and showing its build); null while AI rewrites are off or no model is chosen. */
+/** False only when the chosen file is a known model this build cannot run yet (no model or an unknown one is the user's call). */
+export function chosenModelRuns(settings: Settings): boolean {
+  return knownModel(settings.modelSha256 ?? '')?.runs !== false;
+}
+
+/** The started writing helper (starting it on first use, and showing its build); null while AI rewrites are off, no model is chosen or the model cannot run yet. */
 function startedHelper(host: HelperHost): Promise<WritingHelper> | null {
   const { settings } = host.state();
+  if (!chosenModelRuns(settings)) return null;
   const started = host.optional.helper(modulesFor(settings), settings.modelPath, knownModel(settings.modelSha256 ?? '')?.sampling);
   return (
     started?.then((h) => {

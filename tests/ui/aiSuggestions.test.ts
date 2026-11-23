@@ -101,9 +101,30 @@ describe("the chosen model's sampling", () => {
       await controller.ai.settled();
       return helper.startHelper.mock.calls[0];
     };
-    expect(await started(DHIR_MODEL.sha256.toUpperCase())).toEqual([expect.any(String), DHIR_MODEL.sampling]);
+    // Dhir cannot run yet, so pretend it can to see its sampling travel to the helper.
+    const runs = DHIR_MODEL.runs;
+    DHIR_MODEL.runs = true;
+    try {
+      expect(await started(DHIR_MODEL.sha256.toUpperCase())).toEqual([expect.any(String), DHIR_MODEL.sampling]);
+    } finally {
+      DHIR_MODEL.runs = runs;
+    }
     expect((await started('0'.repeat(64)))[1]).toBeUndefined();
     expect((await started(null))[1]).toBeUndefined();
+  });
+});
+
+describe('a model that cannot run yet', () => {
+  it('a saved model that cannot run starts nothing', async () => {
+    const helper = mockHelper();
+    const { controller } = makeController({ startHelper: helper.startHelper, settings: { modelSha256: DHIR_MODEL.sha256 } });
+    await controller.open();
+    expect(controller.ai.available()).toBe(false);
+    expect(controller.helper()).toBeNull();
+    controller.ai.checkDocument();
+    await controller.ai.measureSpeedIfNeeded();
+    await controller.ai.settled();
+    expect(helper.startHelper).not.toHaveBeenCalled();
   });
 });
 

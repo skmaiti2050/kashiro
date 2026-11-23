@@ -29,6 +29,7 @@ export function ModelFile({ controller, settings, checking, backend }: Props) {
   let status: string;
   if (checking) status = t.t('modules.checkingModel');
   else if (modelPath === null) status = t.t('modules.noModel');
+  else if (known && !known.runs) status = t.t('modules.modelCantRunYet', { name: known.label });
   else if (known) status = t.t('modules.knownModel', { name: known.label, licence: known.licence });
   else status = t.t('modules.unknownModel');
 
@@ -38,7 +39,7 @@ export function ModelFile({ controller, settings, checking, backend }: Props) {
         <strong>{t.t('modules.model')}</strong>
         {modelPath !== null && <> {fileName(modelPath)}</>}
       </span>
-      <p className={known || modelPath === null || checking ? 'hint' : 'hint warning'} aria-live="polite">
+      <p className={known?.runs || modelPath === null || checking ? 'hint' : 'hint warning'} aria-live="polite">
         {status}
       </p>
       {backend && <p className="hint">{t.t(backend === 'vulkan' ? 'modules.runsOnGpu' : 'modules.runsOnCpu')}</p>}

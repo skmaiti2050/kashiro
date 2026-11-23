@@ -2,6 +2,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import axe from 'axe-core';
 import { act, screen, within } from '@testing-library/react';
+import { DHIR_MODEL } from '@/engine/llm/models';
 import { createLinter } from '@/engine/linter';
 import { DEFAULT_MODULES } from '@/engine/modules';
 import { SessionController } from '@/ui/state/sessionController';
@@ -37,6 +38,13 @@ describe('the model file picker', () => {
     expect(within(group).getByText(/Qwen3\.5-4B-IQ4_NL\.gguf/)).toBeTruthy();
     expect(within(group).getByText('Qwen3.5-4B (IQ4_NL), licence Apache-2.0')).toBeTruthy();
     expect((screen.getByRole('switch', { name: /AI rewrites/ }) as HTMLInputElement).disabled).toBe(false);
+  });
+
+  it("Dhir's file says Kashiro can't run it yet, as a warning, with no licence line", () => {
+    const group = openModelFile({ modelPath: 'C:\models\dhir.gguf', modelSha256: DHIR_MODEL.sha256 });
+    const line = within(group).getByText("Kashiro can't run Dhīr 5B-A1.7B (Q4_K_M) yet: it needs a newer llama.cpp. Your file is fine; keep it.");
+    expect(line.className).toBe('hint warning');
+    expect(within(group).queryByText(/licence/)).toBeNull();
   });
 
   it('any other file is flagged as unknown', () => {

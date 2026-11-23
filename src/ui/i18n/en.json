@@ -495,6 +495,7 @@
   "modules.chooseModel": "Choose model file…",
   "modules.checkingModel": "Checking the model file…",
   "modules.knownModel": "{name}, licence {licence}",
+  "modules.modelCantRunYet": "Kashiro can't run {name} yet: it needs a newer llama.cpp. Your file is fine; keep it.",
   "modules.unknownModel": "Unknown model; use at your own risk",
   "modules.noModel": "No model file chosen.",
   "modules.modelHint": "A .gguf file on this computer. The app never downloads models.",

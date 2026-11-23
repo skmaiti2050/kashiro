@@ -496,6 +496,7 @@
   "modules.chooseModel": "মডেল ফাইল বেছে নিন…",
   "modules.checkingModel": "মডেল ফাইল যাচাই করা হচ্ছে…",
   "modules.knownModel": "{name}, লাইসেন্স {licence}",
+  "modules.modelCantRunYet": "Kashiro এখনও {name} চালাতে পারে না: এর জন্য llama.cpp-এর নতুন সংস্করণ দরকার। আপনার ফাইল ঠিক আছে; এটি রেখে দিন।",
   "modules.unknownModel": "অজানা মডেল; নিজের ঝুঁকিতে ব্যবহার করুন",
   "modules.noModel": "কোনো মডেল ফাইল বেছে নেওয়া হয়নি।",
   "modules.modelHint": "এই কম্পিউটারে রাখা একটি .gguf ফাইল। অ্যাপ কখনও মডেল ডাউনলোড করে না।",

@@ -4,7 +4,7 @@ import { offerRewrite, runBudget } from '@/engine/llm/suggest';
 import { msg, type Message } from '../i18n/message';
 import { NO_AI, pendingSuggestions, type AiState } from './aiState';
 import { explain } from './errors';
-import { helper as startedRewriter, SpeedCheck, type HelperHost } from './helperActions';
+import { chosenModelRuns, helper as startedRewriter, SpeedCheck, type HelperHost } from './helperActions';
 import { modulesFor } from './settings';
 
 /** What the AI suggestions need from the controller: the helper's (see helperActions), and the review's. */
@@ -60,9 +60,9 @@ export class AiSuggestions {
     this.speed = new SpeedCheck(host, (measuring) => this.updateAi({ measuring }));
   }
 
-  /** The helper is installed, AI rewrites are on and a model is chosen: the entry points show. */
+  /** The helper is installed, AI rewrites are on and a model that can run is chosen: the entry points show. */
   available(): boolean {
-    return this.host.helperInstalled !== false && modulesFor(this.host.state().settings).aiRewrites;
+    return this.host.helperInstalled !== false && modulesFor(this.host.state().settings).aiRewrites && chosenModelRuns(this.host.state().settings);
   }
 
   /** "Check how it reads": the budgeted sentences (within the review depth's room). */
