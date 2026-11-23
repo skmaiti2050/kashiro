@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { DEFAULT_MODULES } from '@/engine/modules';
 import type { Dictionary } from '@/engine/dictionary/lookup';
+import type { Sampling } from '@/engine/llm/models';
 import type { Rewriter } from '@/engine/llm/suggest';
 import { OptionalModules, type WritingHelper } from '@/ui/state/optionalModules';
 
@@ -15,7 +16,7 @@ function loaders() {
   return {
     stop,
     loadDictionary: vi.fn(async () => fakeDictionary),
-    startHelper: vi.fn(async (_model: string): Promise<WritingHelper> => ({ rewriter: fakeRewriter, stop, backend: 'cpu' })),
+    startHelper: vi.fn(async (_model: string, _sampling?: Sampling): Promise<WritingHelper> => ({ rewriter: fakeRewriter, stop, backend: 'cpu' })),
   };
 }
 
@@ -66,6 +67,13 @@ describe('OptionalModules', () => {
     await modules.helper(AI_ON, MODEL);
     expect(l.startHelper).toHaveBeenCalledTimes(1);
     expect(l.startHelper).toHaveBeenCalledWith(MODEL, undefined);
+  });
+
+  it("forwards the model's sampling to the helper starter", async () => {
+    const l = loaders();
+    const sampling: Sampling = { temperature: 0.3, top_p: 0.9, min_p: 0.05, repeat_penalty: 1.1, presence_penalty: 0.2 };
+    await new OptionalModules(l).helper(AI_ON, MODEL, sampling);
+    expect(l.startHelper).toHaveBeenCalledWith(MODEL, sampling);
   });
 
   it('switching modules off drops the dictionary and stops the helper; on again loads and starts them again', async () => {

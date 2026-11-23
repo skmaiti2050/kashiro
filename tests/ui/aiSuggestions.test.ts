@@ -7,6 +7,7 @@ import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { createLinter, type RulesLinter } from '@/engine/linter';
 import { DEFAULT_MODULES } from '@/engine/modules';
 import type { Rewriter } from '@/engine/llm/suggest';
+import { DHIR_MODEL, type Sampling } from '@/engine/llm/models';
 import { SessionController, type ControllerDeps, type OpenedFile } from '@/ui/state/sessionController';
 import { defaultSettings, type Settings } from '@/ui/state/settings';
 import { speedAdvice } from '@/ui/state/helperSpeed';
@@ -59,7 +60,7 @@ function mockHelper(answer: (text: string) => string | null | Promise<string | n
       return reply;
     },
   };
-  const startHelper = vi.fn(async () => ({ rewriter, stop, backend, gpuFallback: false }));
+  const startHelper = vi.fn(async (_modelPath: string, _sampling?: Sampling) => ({ rewriter, stop, backend, gpuFallback: false }));
   return { sent, stop, startHelper };
 }
 
@@ -89,6 +90,22 @@ const textOf = (c: SessionController) =>
     .paragraphs()
     .map((p) => session(c).outputText(p.id))
     .join('\n\n');
+
+describe("the chosen model's sampling", () => {
+  it("reaches the helper: Dhir's hash (any case) starts it with Dhir's sampling, an unknown or missing hash with none", async () => {
+    const started = async (modelSha256: string | null) => {
+      const helper = mockHelper();
+      const { controller } = makeController({ startHelper: helper.startHelper, settings: { modelSha256 } });
+      await controller.open();
+      controller.ai.checkDocument();
+      await controller.ai.settled();
+      return helper.startHelper.mock.calls[0];
+    };
+    expect(await started(DHIR_MODEL.sha256.toUpperCase())).toEqual([expect.any(String), DHIR_MODEL.sampling]);
+    expect((await started('0'.repeat(64)))[1]).toBeUndefined();
+    expect((await started(null))[1]).toBeUndefined();
+  });
+});
 
 describe('nothing runs on its own', () => {
   it('opening a document starts no helper and sends nothing', async () => {
