@@ -19,7 +19,7 @@ export async function timeOneSentence(
   now: () => number = () => performance.now(),
 ): Promise<{ seconds: number; slow: boolean }> {
   const started = now();
-  await rewriter.rewrite(BENCHMARK_SENTENCE, 'business', variant, signal);
+  await rewriter.rewrite(BENCHMARK_SENTENCE, 'business', variant, 'en', signal);
   const seconds = (now() - started) / 1000;
   return { seconds, slow: seconds > SLOW_SECONDS };
 }

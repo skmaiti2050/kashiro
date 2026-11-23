@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { LlmClient } from '@/engine/llm/client';
+import type { Sampling } from '@/engine/llm/models';
 import type { ModelFiles } from '../state/sessionController';
 import type { HelperBackend, WritingHelper } from '../state/optionalModules';
 
@@ -27,10 +28,10 @@ export const modelFiles: ModelFiles = {
  * Starts llama-server (Rust runs the bundled Vulkan build when a GPU is usable, else the CPU build, on 127.0.0.1
  * with a fresh key) and returns its client. Stopping ends the server process.
  */
-export async function startAppHelper(modelPath: string): Promise<WritingHelper> {
+export async function startAppHelper(modelPath: string, sampling?: Sampling): Promise<WritingHelper> {
   const { port, apiKey, backend, gpuFallback } = await invoke<HelperInfo>('llm_start', { modelPath });
   return {
-    rewriter: new LlmClient({ port, apiKey }),
+    rewriter: new LlmClient({ port, apiKey, sampling }),
     backend,
     gpuFallback,
     stop: stopAppHelper,

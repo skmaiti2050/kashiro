@@ -1,5 +1,6 @@
 import type { PresetId } from '../presets';
 import type { Variant } from '../types';
+import type { Sampling } from './models';
 import { rewriteInstructions, sentenceMessage, UNCHANGED } from './prompt';
 
 /** Low temperature: the helper should edit, not invent. */
@@ -35,14 +36,16 @@ export class LlmClient {
   private readonly url: string;
   private readonly apiKey: string;
   private readonly fetch: typeof fetch;
+  private readonly sampling: Sampling | undefined;
 
-  constructor({ port, apiKey, fetch: fetchFn = globalThis.fetch }: { port: number; apiKey: string; fetch?: typeof fetch }) {
+  constructor({ port, apiKey, sampling, fetch: fetchFn = globalThis.fetch }: { port: number; apiKey: string; sampling?: Sampling; fetch?: typeof fetch }) {
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
       throw new Error(`The writing helper's port must be a whole number from 1 to 65535 (got ${port}).`);
     }
     if (!apiKey) throw new Error('The writing helper needs the key it was started with. Restart the helper.');
     this.url = `http://127.0.0.1:${port}/v1/chat/completions`;
     this.apiKey = apiKey;
+    this.sampling = sampling;
     this.fetch = fetchFn;
   }
 
@@ -50,7 +53,7 @@ export class LlmClient {
    * One rewritten sentence, or null when the helper finds nothing to change (or the sentence is too long for
    * its context, so it is not sent). One request per sentence. Rejects when `signal` aborts.
    */
-  async rewrite(text: string, preset: PresetId, variant: Variant, signal: AbortSignal): Promise<string | null> {
+  async rewrite(text: string, preset: PresetId, variant: Variant, language: string, signal: AbortSignal): Promise<string | null> {
     signal.throwIfAborted();
     if (approxTokens(text) > MAX_SENTENCE_TOKENS) return null;
     const request: RequestInit = {
@@ -58,10 +61,11 @@ export class LlmClient {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.apiKey}` },
       body: JSON.stringify({
         messages: [
-          { role: 'system', content: rewriteInstructions(preset, variant) },
+          { role: 'system', content: rewriteInstructions(preset, variant, language) },
           { role: 'user', content: sentenceMessage(text) },
         ],
-        temperature: TEMPERATURE,
+        // The model's own sampling when it declares one; else today's single low temperature.
+        ...(this.sampling ?? { temperature: TEMPERATURE }),
         seed: SEED,
         max_tokens: Math.ceil(OUTPUT_RATIO * approxTokens(text)),
         stop: STOP,

@@ -65,7 +65,7 @@ describe('OptionalModules', () => {
     expect(started!.backend).toBe('cpu');
     await modules.helper(AI_ON, MODEL);
     expect(l.startHelper).toHaveBeenCalledTimes(1);
-    expect(l.startHelper).toHaveBeenCalledWith(MODEL);
+    expect(l.startHelper).toHaveBeenCalledWith(MODEL, undefined);
   });
 
   it('switching modules off drops the dictionary and stops the helper; on again loads and starts them again', async () => {

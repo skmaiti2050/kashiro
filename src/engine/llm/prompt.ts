@@ -26,7 +26,8 @@ function dialectRule(variant: Variant): string {
  * hold no sentence, so they are byte-identical for every request of a document: llama-server reuses them
  * from its prompt cache.
  */
-export function rewriteInstructions(preset: PresetId, variant: Variant): string {
+// `language` is the paragraph's language; only Hindi will differ (Task 8), every other value gives the English text.
+export function rewriteInstructions(preset: PresetId, variant: Variant, _language: string): string {
   return [
     `Rewrite one sentence so it reads naturally in ${REGISTER[preset]}.`,
     dialectRule(variant),

@@ -52,7 +52,7 @@ function mockHelper(answer: (text: string) => string | null | Promise<string | n
   const sent: string[] = [];
   const stop = vi.fn();
   const rewriter: Rewriter = {
-    async rewrite(text, _preset, _variant, signal) {
+    async rewrite(text, _preset, _variant, _language, signal) {
       sent.push(text);
       const reply = await answer(text);
       signal.throwIfAborted();

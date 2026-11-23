@@ -1,4 +1,5 @@
 import { timeOneSentence } from '@/engine/llm/benchmark';
+import { knownModel } from '@/engine/llm/models';
 import type { Rewriter } from '@/engine/llm/suggest';
 import type { ModuleSwitches } from '@/engine/modules';
 import { msg } from '../i18n/message';
@@ -24,7 +25,7 @@ export interface HelperHost {
 /** The started writing helper (starting it on first use, and showing its build); null while AI rewrites are off or no model is chosen. */
 function startedHelper(host: HelperHost): Promise<WritingHelper> | null {
   const { settings } = host.state();
-  const started = host.optional.helper(modulesFor(settings), settings.modelPath);
+  const started = host.optional.helper(modulesFor(settings), settings.modelPath, knownModel(settings.modelSha256 ?? '')?.sampling);
   return (
     started?.then((h) => {
       if (host.state().helperBackend !== h.backend) host.set({ helperBackend: h.backend });

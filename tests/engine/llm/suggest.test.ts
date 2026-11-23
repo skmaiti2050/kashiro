@@ -209,7 +209,7 @@ describe('suggestRewrites', () => {
     const s = await tehSession();
     const ac = new AbortController();
     const helper: Rewriter = {
-      async rewrite(text, _preset, _variant, signal) {
+      async rewrite(text, _preset, _variant, _language, signal) {
         if (text.startsWith('I think')) {
           ac.abort(); // the user presses Cancel while the first answer arrives
           return 'I think that the cat of here.';

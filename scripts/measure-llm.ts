@@ -151,10 +151,10 @@ async function main(): Promise<void> {
         { linter },
       );
       const timed: Rewriter = {
-        async rewrite(text, preset, variant, signal) {
+        async rewrite(text, preset, variant, language, signal) {
           const t = performance.now();
           last = null;
-          const rewrite = await client.rewrite(text, preset, variant, signal);
+          const rewrite = await client.rewrite(text, preset, variant, language, signal);
           const seconds = (performance.now() - t) / 1000;
           const timings = last as Timings | null;
           // First token: the prompt plus one generated token (llama-server reports both times).

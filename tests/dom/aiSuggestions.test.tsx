@@ -55,7 +55,7 @@ function failingOn(word: string, linter: RulesLinter): RulesLinter {
 function aiController(answer: (text: string) => string | null | Promise<string | null>, settings: Partial<Settings> = AI_ON, failCheckOn?: string) {
   const sent: string[] = [];
   const rewriter: Rewriter = {
-    async rewrite(text, _preset, _variant, signal) {
+    async rewrite(text, _preset, _variant, _language, signal) {
       sent.push(text);
       const reply = await answer(text);
       signal.throwIfAborted();

@@ -20,7 +20,7 @@ describe('timeOneSentence', () => {
   it("times one rewrite of the sample sentence in the user's English, in seconds", async () => {
     const { rewriter, now } = timed(1.4);
     expect(await timeOneSentence(rewriter, 'Indian', live(), now)).toEqual({ seconds: 1.4, slow: false });
-    expect(rewriter.rewrite).toHaveBeenCalledWith(BENCHMARK_SENTENCE, 'business', 'Indian', expect.any(AbortSignal));
+    expect(rewriter.rewrite).toHaveBeenCalledWith(BENCHMARK_SENTENCE, 'business', 'Indian', 'en', expect.any(AbortSignal));
   });
 
   it('calls a machine slow when one sentence takes longer than the plan allows (5 s on CPU)', async () => {
@@ -39,7 +39,7 @@ describe('timeOneSentence', () => {
   it('a cancel rejects', async () => {
     const ac = new AbortController();
     ac.abort();
-    const rewriter: Rewriter = { rewrite: async (_t, _p, _v, signal) => (signal.throwIfAborted(), null) };
+    const rewriter: Rewriter = { rewrite: async (_t, _p, _v, _l, signal) => (signal.throwIfAborted(), null) };
     await expect(timeOneSentence(rewriter, 'American', ac.signal)).rejects.toThrow();
   });
 });

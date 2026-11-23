@@ -248,7 +248,7 @@ export class AiSuggestions {
     const { session, settings } = this.host.state();
     if (!helper || !session) return undefined;
     try {
-      return await (await helper).rewrite(job.sentence.text, settings.preset, session.variant, signal);
+      return await (await helper).rewrite(job.sentence.text, settings.preset, session.variant, session.engineOf(job.sentence.paraId)?.language ?? 'en', signal);
     } catch (e) {
       if (signal.aborted) return undefined;
       throw e;

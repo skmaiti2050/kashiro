@@ -62,7 +62,7 @@ export async function suggestRewrites(
     if (signal.aborted) break;
     let rewrite: string | null;
     try {
-      rewrite = await helper.rewrite(s.text, preset, session.variant, signal);
+      rewrite = await helper.rewrite(s.text, preset, session.variant, session.engineOf(s.paraId)?.language ?? 'en', signal);
     } catch (e) {
       if (signal.aborted) break;
       throw e;

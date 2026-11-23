@@ -1,4 +1,5 @@
 import type { Dictionary } from '@/engine/dictionary/lookup';
+import type { Sampling } from '@/engine/llm/models';
 import type { Rewriter } from '@/engine/llm/suggest';
 import type { ModuleSwitches } from '@/engine/modules';
 
@@ -19,7 +20,7 @@ export interface ModuleLoaders {
   /** Reads and indexes the offline dictionary (word lookup). */
   loadDictionary?: () => Promise<Dictionary>;
   /** Starts the local writing helper (AI rewrites) with the model file the user chose. */
-  startHelper?: (modelPath: string) => Promise<WritingHelper>;
+  startHelper?: (modelPath: string, sampling?: Sampling) => Promise<WritingHelper>;
   /** Stops the helper the shell is still starting (its start then fails), without waiting for the model to load. */
   stopHelper?: () => Promise<void>;
 }
@@ -51,13 +52,13 @@ export class OptionalModules {
    * The started writing helper, or null when AI rewrites are off, no model is chosen or there is no starter.
    * When the user picks another model, the caller releases the helper first (see SessionController).
    */
-  helper(modules: ModuleSwitches, modelPath: string | null): Promise<WritingHelper> | null {
+  helper(modules: ModuleSwitches, modelPath: string | null, sampling?: Sampling): Promise<WritingHelper> | null {
     const start = this.loaders.startHelper;
     if (!modules.aiRewrites || !start || modelPath === null) return null;
     if (!this.startedHelper) {
       // A failed stop was reported by release(); it must not block the next start (the shell replaces a server it still has).
       const afterStop = (this.stopping ?? Promise.resolve()).catch(() => {});
-      const started = afterStop.then(() => start(modelPath));
+      const started = afterStop.then(() => start(modelPath, sampling));
       this.startedHelper = started;
       this.helperLoading = true;
       const loaded = () => {
