@@ -99,6 +99,13 @@ describe('passesGuard', () => {
     expect(passesGuard(original, rewrite, lockedTokens(original))).toEqual({ ok: false, reason: 'fact changed' });
   });
 
+  it('Devanagari numbers must keep their order', () => {
+    const original = 'मूल्य १० से २० रुपये तक बढ़ा।';
+    const swapped = 'मूल्य २० से १० रुपये तक बढ़ा।';
+    expect(passesGuard(original, swapped, lockedTokens(original))).toEqual({ ok: false, reason: 'fact changed' });
+    expect(passesGuard(original, original, lockedTokens(original))).toEqual({ ok: true });
+  });
+
   it('a repeated number merged into one: fact changed (multiset kept)', () => {
     const original = 'Group A scored 40 and group B scored 40 in the final round.';
     const rewrite = 'Group A and group B each scored 40 in the final round.';

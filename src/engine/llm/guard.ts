@@ -23,6 +23,8 @@ const HEDGES: RegExp[] = [
   // "around"/"about" only right before a number: "about 3.2%", "around ₹1,000" (not "walked around").
   /\b(?:around|about)\s+(?=[₹$€£¥]?\d)/gi,
 ];
+/** Any-script digit, so Devanagari numbers count too: "१५" and "15" both match. */
+const HAS_DIGIT = /\p{Nd}/u;
 /** A rewrite may be at most this many times the original's length (spec §5). */
 const MAX_LENGTH_RATIO = 1.5;
 /** Minimum share of content words kept. Lexical overlap stands in for the spec's semantic similarity (no embedding model). */
@@ -75,6 +77,6 @@ export function passesGuard(original: string, rewrite: string, locked: string[])
 function sameFacts(before: string[], after: string[]): boolean {
   const sorted = (xs: string[]) => [...xs].sort().join('\u0000');
   if (sorted(before) !== sorted(after)) return false;
-  const numbers = (xs: string[]) => xs.filter((t) => /\d/.test(t)).join('\u0000');
+  const numbers = (xs: string[]) => xs.filter((t) => HAS_DIGIT.test(t)).join('\u0000');
   return numbers(before) === numbers(after);
 }
