@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { CheckSession } from '@/engine/session';
 import { SIMPLE_FIXES_ID } from '@/engine/decisions';
 import { createLinter, type RulesLinter } from '@/engine/linter';
@@ -26,15 +26,18 @@ const styleLint = (paraId: number, span: Span): Candidate => ({
 });
 
 /** A helper that answers from a table (anything else: UNCHANGED) and records what it was sent. */
-function recordedHelper(answers: Record<string, string>): Rewriter & { sent: string[]; variants: string[] } {
+function recordedHelper(answers: Record<string, string>): Rewriter & { sent: string[]; variants: string[]; languages: string[] } {
   const sent: string[] = [];
   const variants: string[] = [];
+  const languages: string[] = [];
   return {
     sent,
     variants,
-    async rewrite(text, _preset, variant) {
+    languages,
+    async rewrite(text, _preset, variant, language) {
       sent.push(text);
       variants.push(variant);
+      languages.push(language);
       return answers[text] ?? null;
     },
   };
@@ -82,10 +85,22 @@ describe('onlyPunctuationChanged', () => {
 });
 
 describe('suggestRewrites', () => {
+  it("sends each pick's language: 'hi' for a Hindi sentence, 'en' for an English one", async () => {
+    const s = await start([{ id: 0, text: 'It was late.' }, { id: 1, text: 'It was dark.' }, { id: 2, text: FILLER }]);
+    s.addCandidates([styleLint(0, { start: 0, end: 2 }), styleLint(1, { start: 0, end: 2 })]);
+    // One engine per document, so paragraph 0's language is stubbed to Hindi.
+    const real = s.engineOf.bind(s);
+    vi.spyOn(s, 'engineOf').mockImplementation((id) => ({ ...real(id)!, language: id === 0 ? 'hi' : 'en' }));
+    const helper = recordedHelper({});
+    await suggestRewrites(s, helper, 'business', live(), { more: true, languages: ['en', 'hi'] });
+    expect(helper.sent).toEqual(['It was late.', 'It was dark.']);
+    expect(helper.languages).toEqual(['hi', 'en']);
+  });
+
   it("sends the session's English variant, so the helper keeps the document's spelling and punctuation", async () => {
     const s = await tehSession();
     const helper = recordedHelper({});
-    await suggestRewrites(s, helper, 'business', live());
+    await suggestRewrites(s, helper, 'business', live(), { languages: ['en'] });
     expect(helper.variants.length).toBeGreaterThan(0);
     expect(new Set(helper.variants)).toEqual(new Set([s.variant]));
   });
@@ -94,7 +109,7 @@ describe('suggestRewrites', () => {
     const s = await tehSession();
     const original = 'Attendance rose by 3.2% in districts that served hot meals.';
     const helper = recordedHelper({ [original]: 'Attendance rose by 3.2%, in districts that served hot meals.' });
-    const run = await suggestRewrites(s, helper, 'business', live());
+    const run = await suggestRewrites(s, helper, 'business', live(), { languages: ['en'] });
     expect(run).toMatchObject({ added: 0, punctuationOnly: 1, rejected: [] });
     expect(s.candidates().filter((c) => c.source === 'llm')).toEqual([]);
     expect(s.sentToHelper(0, SECOND)).toBe(true);
@@ -105,7 +120,7 @@ describe('suggestRewrites', () => {
     const helper = recordedHelper({
       'Attendance rose by 3.2% in districts that served hot meals.': 'Attendance rose by 3.2% in districts serving hot meals.',
     });
-    const run = await suggestRewrites(s, helper, 'business', live());
+    const run = await suggestRewrites(s, helper, 'business', live(), { languages: ['en'] });
 
     expect(helper.sent).toEqual(['I think the cat of here.', 'Attendance rose by 3.2% in districts that served hot meals.']);
     expect(run).toEqual({ sent: 2, added: 1, punctuationOnly: 0, rejected: [], stale: 0, cancelled: false });
@@ -132,7 +147,7 @@ describe('suggestRewrites', () => {
 
   it('accepting a rewrite supersedes the rule edits in its sentence; undo brings them back', async () => {
     const s = await tehSession();
-    await suggestRewrites(s, recordedHelper({ 'I think the cat of here.': 'I think that the cat of here.' }), 'business', live());
+    await suggestRewrites(s, recordedHelper({ 'I think the cat of here.': 'I think that the cat of here.' }), 'business', live(), { languages: ['en'] });
     const llm = s.candidates().find((c) => c.source === 'llm')!;
     expect(llm.original).toBe('I think teh cat of of here.');
     s.accept(llm.id);
@@ -149,6 +164,7 @@ describe('suggestRewrites', () => {
       recordedHelper({ 'Attendance rose by 3.2% in districts that served hot meals.': hedged, 'I think the cat of here.': 'I think the cat of here at 5.' }),
       'business',
       live(),
+      { languages: ['en'] },
     );
     expect(run.added).toBe(0);
     expect(run.rejected).toEqual([
@@ -163,11 +179,11 @@ describe('suggestRewrites', () => {
     s.addCandidates([styleLint(0, { start: 0, end: 3 }), styleLint(0, { start: 20, end: 24 }), styleLint(0, { start: 42, end: 46 })]);
     const helper = recordedHelper({});
     // 12 words → rewriteBudget 1 per "more" run.
-    await suggestRewrites(s, helper, 'business', live(), { more: true });
-    await suggestRewrites(s, helper, 'business', live(), { more: true });
-    await suggestRewrites(s, helper, 'business', live(), { more: true });
+    await suggestRewrites(s, helper, 'business', live(), { more: true, languages: ['en'] });
+    await suggestRewrites(s, helper, 'business', live(), { more: true, languages: ['en'] });
+    await suggestRewrites(s, helper, 'business', live(), { more: true, languages: ['en'] });
     expect(helper.sent).toEqual(['One two three four.', 'Five six seven eight.', 'Nine ten eleven twelve.']);
-    expect((await suggestRewrites(s, helper, 'business', live(), { more: true })).sent).toBe(0);
+    expect((await suggestRewrites(s, helper, 'business', live(), { more: true, languages: ['en'] })).sent).toBe(0);
   });
 
   it('the first run never pushes a document over the decision budget; "more" may (spec §10)', async () => {
@@ -177,10 +193,10 @@ describe('suggestRewrites', () => {
     s.addCandidates(filler);
     expect(s.rankedDecisionCount()).toBeGreaterThanOrEqual(5);
     const helper = recordedHelper({});
-    expect((await suggestRewrites(s, helper, 'business', live())).sent).toBe(0);
+    expect((await suggestRewrites(s, helper, 'business', live(), { languages: ['en'] })).sent).toBe(0);
     expect(helper.sent).toEqual([]);
     // An explicit "Check more sentences" gets the normal budget: round(3 * 773 / 1500) = 2.
-    expect((await suggestRewrites(s, helper, 'business', live(), { more: true })).sent).toBe(2);
+    expect((await suggestRewrites(s, helper, 'business', live(), { more: true, languages: ['en'] })).sent).toBe(2);
   });
 
   it('"Check how it reads" on a short document (no room under the depth, or nothing to review) still sends 1 sentence', async () => {
@@ -218,7 +234,7 @@ describe('suggestRewrites', () => {
         return null;
       },
     };
-    const run = await suggestRewrites(s, helper, 'business', ac.signal);
+    const run = await suggestRewrites(s, helper, 'business', ac.signal, { languages: ['en'] });
     expect(run).toMatchObject({ sent: 1, added: 1, cancelled: true });
     expect(s.candidates().filter((c) => c.source === 'llm').map((c) => c.span)).toEqual([FIRST]);
   });
@@ -231,7 +247,7 @@ describe('suggestRewrites', () => {
         throw new Error('The writing helper stopped responding.');
       },
     };
-    await expect(suggestRewrites(s, helper, 'business', live())).rejects.toThrow('stopped responding');
+    await expect(suggestRewrites(s, helper, 'business', live(), { languages: ['en'] })).rejects.toThrow('stopped responding');
     expect(s.candidates().filter((c) => c.source === 'llm')).toHaveLength(1);
   });
 });

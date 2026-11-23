@@ -59,7 +59,7 @@ describe('review budget with recorded helper rewrites', () => {
           return recorded.find((r) => r.text === text)?.rewrite ?? null;
         },
       };
-      const run = await suggestRewrites(session, helper, doc.preset, new AbortController().signal);
+      const run = await suggestRewrites(session, helper, doc.preset, new AbortController().signal, { languages: ['en'] });
 
       // The fixture still matches what the engine sends.
       expect(sent).toEqual(expect.arrayContaining(recorded.map((r) => r.text)));
@@ -105,7 +105,7 @@ describe('"Check how it reads" at every review depth (Task 13 UI)', () => {
       );
       const before = session.rankedDecisionCount();
       const helper = recordedHelper(file);
-      await suggestRewrites(session, helper, doc.preset, new AbortController().signal);
+      await suggestRewrites(session, helper, doc.preset, new AbortController().signal, { languages: ['en'] });
       // The first run never adds past the room the depth leaves; a document already over it gets nothing sent.
       const room = upFrontRoom(depth, countWords(paras));
       expect(session.rankedDecisionCount()).toBeLessThanOrEqual(Math.max(before, room));

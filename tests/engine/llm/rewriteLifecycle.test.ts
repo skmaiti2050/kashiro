@@ -58,14 +58,14 @@ describe('a sentence that changes while the helper works', () => {
         return text === FIRST_TEXT ? FIRST_REWRITE : null;
       },
     };
-    const run = await suggestRewrites(s, helper, 'business', new AbortController().signal, { more: true });
+    const run = await suggestRewrites(s, helper, 'business', new AbortController().signal, { more: true, languages: ['en'] });
     expect(run).toMatchObject({ added: 0, stale: 1 });
     expect(llmIds(s)).toEqual([]);
     expect(s.sentToHelper(0, FIRST)).toBe(false);
     expect(s.outputText(0)).toBe(TEXT.replace('Attendance', 'Turnout'));
 
     const sent: string[] = [];
-    await suggestRewrites(s, { rewrite: async (text) => (sent.push(text), null) }, 'business', new AbortController().signal, { more: true });
+    await suggestRewrites(s, { rewrite: async (text) => (sent.push(text), null) }, 'business', new AbortController().signal, { more: true, languages: ['en'] });
     expect(sent).toContain('Turnout rose by 3.2% in districts that served hot meals.');
   });
 

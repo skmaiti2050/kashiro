@@ -54,15 +54,15 @@ export async function suggestRewrites(
   helper: Rewriter,
   preset: PresetId,
   signal: AbortSignal,
-  { more = false }: { more?: boolean } = {},
+  { more = false, languages }: { more?: boolean; languages: readonly string[] },
 ): Promise<RewriteRun> {
   const budget = runBudget(session, more);
   const run: RewriteRun = { sent: 0, added: 0, punctuationOnly: 0, rejected: [], stale: 0, cancelled: false };
-  for (const s of pickSentences(session, budget)) {
+  for (const s of pickSentences(session, budget, languages)) {
     if (signal.aborted) break;
     let rewrite: string | null;
     try {
-      rewrite = await helper.rewrite(s.text, preset, session.variant, session.engineOf(s.paraId)?.language ?? 'en', signal);
+      rewrite = await helper.rewrite(s.text, preset, session.variant, s.language, signal);
     } catch (e) {
       if (signal.aborted) break;
       throw e;

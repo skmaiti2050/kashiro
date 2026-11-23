@@ -1,6 +1,7 @@
 import type { CheckSession } from '@/engine/session';
 import { helperReads, pickSentences, sentenceAt, sentenceSpanAt, type PickedSentence } from '@/engine/llm/select';
 import { offerRewrite, runBudget } from '@/engine/llm/suggest';
+import { modelLanguages } from '@/engine/llm/models';
 import { msg, type Message } from '../i18n/message';
 import { NO_AI, pendingSuggestions, type AiState } from './aiState';
 import { explain } from './errors';
@@ -81,7 +82,8 @@ export class AiSuggestions {
     if (!session || !this.available()) return;
     // Not English the proofreader checked comes first: formatting there too would otherwise say "can't send safely".
     const span = sentenceSpanAt(session, paraId, offset);
-    if (span && !helperReads(session, paraId, span)) return this.tell(msg('ai.notChecked'));
+    const languages = modelLanguages(this.host.state().settings.modelSha256);
+    if (span && !helperReads(session, paraId, span, languages)) return this.tell(msg('ai.notChecked'));
     const sentence = sentenceAt(session, paraId, offset);
     if (!sentence) return this.tell(msg('ai.cantImprove'));
     if (pendingSuggestions(session).some((c) => c.id === rewriteId(sentence))) {
@@ -191,10 +193,11 @@ export class AiSuggestions {
   private check(more: boolean): void {
     const session = this.host.state().session;
     if (!session || !this.available() || this.active) return;
-    const picks = pickSentences(session, runBudget(session, more));
+    const languages = modelLanguages(this.host.state().settings.modelSha256);
+    const picks = pickSentences(session, runBudget(session, more), languages);
     this.updateAi({ checkedDocument: true });
     if (picks.length === 0) {
-      const anyLeft = pickSentences(session, Infinity).length > 0;
+      const anyLeft = pickSentences(session, Infinity, languages).length > 0;
       return this.tell(!more && anyLeft ? msg('ai.noRoom', { count: session.rankedDecisionCount() }) : msg('ai.nothingMore'));
     }
     this.host.announce(msg('ai.started', { count: picks.length }));
@@ -248,7 +251,7 @@ export class AiSuggestions {
     const { session, settings } = this.host.state();
     if (!helper || !session) return undefined;
     try {
-      return await (await helper).rewrite(job.sentence.text, settings.preset, session.variant, session.engineOf(job.sentence.paraId)?.language ?? 'en', signal);
+      return await (await helper).rewrite(job.sentence.text, settings.preset, session.variant, job.sentence.language, signal);
     } catch (e) {
       if (signal.aborted) return undefined;
       throw e;

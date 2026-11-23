@@ -169,7 +169,7 @@ async function main(): Promise<void> {
           return rewrite;
         },
       };
-      await suggestRewrites(session, timed, doc.preset, new AbortController().signal, { more: true });
+      await suggestRewrites(session, timed, doc.preset, new AbortController().signal, { more: true, languages: ['en'] });
       process.stderr.write(`${doc.file} (${session.variant}): ${rows.filter((r) => r.doc === doc.file).length} sentences\n`);
     }
     const memory = peakMemory(server.pid!);

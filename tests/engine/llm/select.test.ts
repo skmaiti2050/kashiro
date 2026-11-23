@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { CheckSession } from '@/engine/session';
 import { SIMPLE_FIXES_ID } from '@/engine/decisions';
 import { sentenceSpans } from '@/engine/sentences';
@@ -83,7 +83,7 @@ describe('pickSentences', () => {
   it('ranks Readability/Style/WordOrder lint (+3), then > 30 words (+2), then ≥2 rules lints (+1); skips score 0', async () => {
     const s = await rankedSession();
     expect(LONG.split(' ').length).toBeGreaterThan(30);
-    const picked = pickSentences(s, 10);
+    const picked = pickSentences(s, 10, ['en']);
     expect(picked.map((p) => [p.paraId, p.span])).toEqual([
       [0, DOG],
       [1, { start: 0, end: LONG.length }],
@@ -94,26 +94,26 @@ describe('pickSentences', () => {
 
   it('returns at most `budget` sentences, best first', async () => {
     const s = await rankedSession();
-    expect(pickSentences(s, 2).map((p) => p.span)).toEqual([DOG, { start: 0, end: LONG.length }]);
+    expect(pickSentences(s, 2, ['en']).map((p) => p.span)).toEqual([DOG, { start: 0, end: LONG.length }]);
   });
 
   it('lints the preset hides do not count', async () => {
     const s = await rankedSession('script'); // script hides Style
-    expect(pickSentences(s, 10).map((p) => p.paraId)).toEqual([1, 0]);
+    expect(pickSentences(s, 10, ['en']).map((p) => p.paraId)).toEqual([1, 0]);
   });
 
   it('unknown names (capitalised Spelling flags) do not count as lints', async () => {
     const s = await start([{ id: 0, text: 'Written by Ishaan Bhatt.' }]);
     const name = (span: Span, original: string): Candidate => ({ ...lint(0, span, 'Spelling'), original, replacements: ['Ishmael'] });
     s.addCandidates([name({ start: 11, end: 17 }, 'Ishaan'), name({ start: 18, end: 23 }, 'Bhatt')]);
-    expect(pickSentences(s, 10)).toEqual([]);
+    expect(pickSentences(s, 10, ['en'])).toEqual([]);
   });
 
   it('excludes sentences already sent to the helper', async () => {
     const s = await rankedSession();
     s.addRewrite(0, DOG, null);
     s.addRewrite(1, { start: 0, end: LONG.length }, 'The council met on a wet morning.');
-    expect(pickSentences(s, 10).map((p) => p.span)).toEqual([BIRDS]);
+    expect(pickSentences(s, 10, ['en']).map((p) => p.span)).toEqual([BIRDS]);
   });
 
   it('the text sent has the accepted rule edits applied; the span is the original sentence', async () => {
@@ -122,7 +122,7 @@ describe('pickSentences', () => {
     s.applyBatch(SIMPLE_FIXES_ID);
     s.addCandidates([lint(0, { start: 0, end: 1 }, 'Readability')]);
     expect(s.outputText(0)).toBe('I think the cat of here. It sleeps.');
-    expect(pickSentences(s, 3)).toEqual([{ paraId: 0, span: { start: 0, end: 27 }, text: 'I think the cat of here.' }]);
+    expect(pickSentences(s, 3, ['en'])).toEqual([{ paraId: 0, span: { start: 0, end: 27 }, text: 'I think the cat of here.', language: 'en' }]);
   });
 
   it('skips sentences with inline markup or inside a tracked change', async () => {
@@ -131,7 +131,7 @@ describe('pickSentences', () => {
       { id: 1, text: 'This one sits in a change.', locked: [{ start: 5, end: 8 }] },
     ]);
     s.addCandidates([lint(0, { start: 0, end: 4 }, 'Style'), lint(1, { start: 0, end: 4 }, 'Style')]);
-    expect(pickSentences(s, 10)).toEqual([]);
+    expect(pickSentences(s, 10, ['en'])).toEqual([]);
   });
 });
 
@@ -140,8 +140,8 @@ describe('sentenceAt ("Improve this sentence")', () => {
     const text = 'I think teh cat of of here. It sleeps.';
     const s = await start([{ id: 0, text }]);
     s.applyBatch(SIMPLE_FIXES_ID);
-    expect(sentenceAt(s, 0, 3)).toEqual({ paraId: 0, span: { start: 0, end: 27 }, text: 'I think the cat of here.' });
-    expect(sentenceAt(s, 0, 30)).toEqual({ paraId: 0, span: { start: 28, end: 38 }, text: 'It sleeps.' });
+    expect(sentenceAt(s, 0, 3)).toEqual({ paraId: 0, span: { start: 0, end: 27 }, text: 'I think the cat of here.', language: 'en' });
+    expect(sentenceAt(s, 0, 30)).toEqual({ paraId: 0, span: { start: 28, end: 38 }, text: 'It sleeps.', language: 'en' });
   });
 
   it('a caret at the end of a sentence or in the space after it means that sentence', async () => {
@@ -184,16 +184,16 @@ describe('only checked English goes to the helper', () => {
     );
     expect(s.engineOf(2)?.id).toBe('none');
     s.addCandidates(sentenceStyleLints(s));
-    expect(pickSentences(s, 10)).toEqual([]);
-    expect(helperReads(s, 0, { start: 0, end: 5 })).toBe(false);
-    expect(helperReads(s, 2, { start: 0, end: 17 })).toBe(false);
+    expect(pickSentences(s, 10, ['en'])).toEqual([]);
+    expect(helperReads(s, 0, { start: 0, end: 5 }, ['en'])).toBe(false);
+    expect(helperReads(s, 2, { start: 0, end: 17 }, ['en'])).toBe(false);
   });
 
   it('a sentence holding other-script words is not picked; the English one beside it is', async () => {
     const text = 'We met Ravi at the मंदिर gate. It was late.';
     const s = await start([{ id: 0, text }]);
     s.addCandidates(sentenceStyleLints(s));
-    expect(pickSentences(s, 10).map((p) => p.text)).toEqual(['It was late.']);
+    expect(pickSentences(s, 10, ['en']).map((p) => p.text)).toEqual(['It was late.']);
   });
 
   it('a reported foreign sentence is not picked; the English one beside it is', async () => {
@@ -201,23 +201,58 @@ describe('only checked English goes to the helper', () => {
     const s = await start([{ id: 0, text }]);
     expect(s.uncheckedPassages().map((u) => u.kind)).toEqual(['otherLanguage']);
     s.addCandidates(sentenceStyleLints(s));
-    expect(pickSentences(s, 10).map((p) => p.text)).toEqual(['It was late.']);
+    expect(pickSentences(s, 10, ['en']).map((p) => p.text)).toEqual(['It was late.']);
   });
 
   it('helperReads is true for checked English and false for a paragraph not in the document', async () => {
     const s = await start([{ id: 0, text: PARA0 }]);
-    expect(helperReads(s, 0, DOG)).toBe(true);
-    expect(helperReads(s, 9, { start: 0, end: 5 })).toBe(false);
+    expect(helperReads(s, 0, DOG, ['en'])).toBe(true);
+    expect(helperReads(s, 9, { start: 0, end: 5 }, ['en'])).toBe(false);
   });
 
   it('helperReads follows the engine language, not its id: a Hindi engine called fake-hi is not read', async () => {
     const s = await startHindi(fakeEngine());
     expect(s.engineOf(0)).toMatchObject({ id: 'fake-hi', language: 'hi' });
-    expect(helperReads(s, 0, { start: 0, end: HINDI.length })).toBe(false);
+    expect(helperReads(s, 0, { start: 0, end: HINDI.length }, ['en'])).toBe(false);
   });
 
   it('helperReads is false for a Hindi engine even when its id is "en"', async () => {
     const s = await startHindi(fakeEngine({ id: 'en' }));
-    expect(helperReads(s, 0, { start: 0, end: HINDI.length })).toBe(false);
+    expect(helperReads(s, 0, { start: 0, end: HINDI.length }, ['en'])).toBe(false);
+  });
+
+  it('with Qwen, a mixed document picks only English sentences', async () => {
+    const s = await CheckSession.start(
+      [{ id: 0, text: PARA0 }, { id: 1, text: 'यह पहला वाक्य है। यह दूसरा वाक्य है।' }],
+      { preset: 'business', variant: 'American', fallbackVariant: 'American', language: 'plaintext', dictionary: [] },
+      { linter, scriptEngines: devanagariEngines(fakeEngine()) },
+    );
+    s.addCandidates(sentenceStyleLints(s));
+    const picked = pickSentences(s, 10, ['en']);
+    expect(picked.length).toBeGreaterThan(0);
+    expect(picked.every((p) => p.paraId === 0)).toBe(true);
+  });
+
+  it('a Hindi model reads checked Hindi', async () => {
+    const checked = await startHindi(fakeEngine());
+    expect(helperReads(checked, 0, { start: 0, end: HINDI.length }, ['en', 'hi'])).toBe(true);
+    const unchecked = await startHindi(fakeEngine({ unchecked: [0] }));
+    expect(helperReads(unchecked, 0, { start: 0, end: HINDI.length }, ['en', 'hi'])).toBe(false);
+  });
+
+  it('picks are grouped by language', async () => {
+    const s = await start([0, 1, 2, 3].map((id) => ({ id, text: 'It was late.' })));
+    // One engine per document, so the per-paragraph languages are stubbed: ranked hi, en, hi, en.
+    const real = s.engineOf.bind(s);
+    vi.spyOn(s, 'engineOf').mockImplementation((id) => ({ ...real(id)!, language: id % 2 === 0 ? 'hi' : 'en' }));
+    s.addCandidates(sentenceStyleLints(s));
+    expect(pickSentences(s, 10, ['en', 'hi']).map((p) => [p.paraId, p.language])).toEqual([
+      [0, 'hi'],
+      [2, 'hi'],
+      [1, 'en'],
+      [3, 'en'],
+    ]);
+    // The budget picks the best three first; grouping only reorders them.
+    expect(pickSentences(s, 3, ['en', 'hi']).map((p) => p.paraId)).toEqual([0, 2, 1]);
   });
 });
