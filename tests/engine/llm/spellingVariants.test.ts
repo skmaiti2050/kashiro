@@ -1,0 +1,35 @@
+import { describe, it, expect } from 'vitest';
+import { switchesVariant, variantKey } from '@/engine/llm/spellingVariants';
+
+describe('variantKey', () => {
+  it('folds न् before a consonant into anusvara', () => {
+    expect(variantKey('हिन्दी')).toBe(variantKey('हिंदी'));
+  });
+
+  it('folds chandrabindu into anusvara', () => {
+    expect(variantKey('माँ')).toBe(variantKey('मां'));
+  });
+
+  it('drops the nukta, precomposed (U+095B) or combining (ज + U+093C)', () => {
+    expect(variantKey('ज़रूर')).toBe(variantKey('जरूर'));
+    expect(variantKey('ज़रूर')).toBe(variantKey('जरूर'));
+  });
+
+  it('कि and की are not variants', () => {
+    expect(variantKey('कि')).not.toBe(variantKey('की'));
+  });
+});
+
+describe('switchesVariant', () => {
+  it('a switched spelling counts', () => {
+    expect(switchesVariant('मुझे हिन्दी पसंद है।', 'मुझे हिंदी पसंद है।')).toBe(true);
+  });
+
+  it('the same sentence does not', () => {
+    expect(switchesVariant('मुझे हिन्दी पसंद है।', 'मुझे हिन्दी पसंद है।')).toBe(false);
+  });
+
+  it('an added word with the spelling kept does not', () => {
+    expect(switchesVariant('मुझे हिंदी पसंद है।', 'मुझे हिंदी बहुत पसंद है।')).toBe(false);
+  });
+});

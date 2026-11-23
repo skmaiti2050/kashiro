@@ -2,8 +2,16 @@ import { findLockedSpans } from '../factLock';
 import { sentenceSpans } from '../sentences';
 import { wordsOf } from '../words';
 import { guardWordsFor } from './guardWords';
+import { switchesVariant } from './spellingVariants';
 
-export type GuardReason = 'not one sentence' | 'fact changed' | 'too long' | 'negation changed' | 'hedge added' | 'meaning drift';
+export type GuardReason =
+  | 'not one sentence'
+  | 'fact changed'
+  | 'variant changed'
+  | 'too long'
+  | 'negation changed'
+  | 'hedge added'
+  | 'meaning drift';
 export type GuardVerdict = { ok: boolean; reason?: GuardReason };
 
 /** Any-script digit, so Devanagari numbers count too: "१५" and "15" both match. */
@@ -46,6 +54,8 @@ export function passesGuard(original: string, rewrite: string, locked: string[],
   const fail = (reason: GuardReason) => ({ ok: false, reason });
   if (sentenceSpans(rewrite).length !== 1) return fail('not one sentence');
   if (!sameFacts(locked, lockedTokens(rewrite))) return fail('fact changed');
+  // spec G5: before the other checks, so a variant switch is always reported as one, even beside a real fix.
+  if (language === 'hi' && switchesVariant(original, rewrite)) return fail('variant changed');
   if (rewrite.length > MAX_LENGTH_RATIO * original.length) return fail('too long');
   if (count(rewrite, words.negation) !== count(original, words.negation)) return fail('negation changed');
   if (words.hedges.some((h) => count(rewrite, h) > count(original, h))) return fail('hedge added');

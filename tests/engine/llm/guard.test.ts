@@ -160,3 +160,16 @@ describe('passesGuard in Hindi', () => {
     expect(verdict('यह feature अभी not ready है।', 'यह feature अभी ready है।')).toEqual({ ok: false, reason: 'negation changed' });
   });
 });
+
+describe('passesGuard: Hindi spelling variants', () => {
+  const original = 'हम हिन्दी सीख रहा है।';
+
+  it('a real fix that also switches a variant is rejected', () => {
+    const rewrite = 'हम हिंदी सीख रहे हैं।';
+    expect(passesGuard(original, rewrite, lockedTokens(original), 'hi')).toEqual({ ok: false, reason: 'variant changed' });
+  });
+
+  it('the same fix keeping the spelling passes', () => {
+    expect(passesGuard(original, 'हम हिन्दी सीख रहे हैं।', lockedTokens(original), 'hi')).toEqual({ ok: true });
+  });
+});
