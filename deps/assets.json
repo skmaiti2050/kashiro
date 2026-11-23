@@ -86,6 +86,20 @@
       "buildScript": null
     },
     {
+      "id": "local-llm-dhir",
+      "name": "Dhīr 5B-A1.7B, GGUF Q4_K_M (zenteiq-ai/Dhir-5B-A1.7B-GGUF)",
+      "version": "revision 077111b14428eabc2c4a76bc7b3ed8c5451a9b15",
+      "status": "pinned",
+      "sourceUrl": "https://huggingface.co/zenteiq-ai/Dhir-5B-A1.7B-GGUF/blob/077111b14428eabc2c4a76bc7b3ed8c5451a9b15/Dhir-5B-A1.7B-Q4_K_M.gguf",
+      "upstream": { "kind": "none" },
+      "licence": "Apache-2.0",
+      "licenceNote": "Listed in src/engine/llm/models.ts for Hindi rewrites (#41). The app never downloads it and never bundles it, and cannot run it until the llama.cpp upgrade that adds the dhirmoe architecture. Not committed, so there is no localPath.",
+      "sha256": "6e137eb3d1713419c73c9a4cad1ea6e851f6f9aa9c361c4715492c62cda5e1c9",
+      "localPath": null,
+      "outputSha256": null,
+      "buildScript": null
+    },
+    {
       "id": "llama-server",
       "name": "llama.cpp llama-server and its libraries (Windows x64 CPU build)",
       "version": "b11727",

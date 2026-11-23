@@ -23,6 +23,7 @@ describe('deps/assets.json', () => {
       'en-in-words:pinned',
       'tech-words:pinned',
       'local-llm:pinned',
+      'local-llm-dhir:pinned',
       'llama-server:pinned',
       'llama-server-vulkan:pinned',
       'vc-runtime:pinned',
@@ -33,7 +34,7 @@ describe('deps/assets.json', () => {
   const committed = pinned.filter((a) => a.localPath !== null);
 
   it('commits every pinned asset except the model and the bundled binaries', () => {
-    expect(pinned.filter((a) => a.localPath === null).map((a) => a.id)).toEqual(['local-llm', ...LLAMA_BUILDS, 'vc-runtime']);
+    expect(pinned.filter((a) => a.localPath === null).map((a) => a.id)).toEqual(['local-llm', 'local-llm-dhir', ...LLAMA_BUILDS, 'vc-runtime']);
   });
 
   it('pins the Visual C++ runtime that llama-server needs: 14.51 or later, from the official redistributable (fix round 2)', () => {
