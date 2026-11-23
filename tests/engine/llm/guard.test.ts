@@ -174,6 +174,11 @@ describe('passesGuard: Hindi spelling variants', () => {
   });
 });
 
+it('the variant check does nothing for English', () => {
+  const original = 'मुझे हिन्दी पसंद है।';
+  expect(passesGuard(original, 'मुझे हिंदी पसंद है।', lockedTokens(original), 'en').reason).not.toBe('variant changed');
+});
+
 it('correcting बडा to बड़ा is not a variant switch', () => {
   const original = 'वह बडा घर है।';
   expect(passesGuard(original, 'वह बड़ा घर है।', lockedTokens(original), 'hi').reason).not.toBe('variant changed');

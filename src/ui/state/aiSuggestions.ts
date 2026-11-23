@@ -80,7 +80,7 @@ export class AiSuggestions {
   improveSentence(paraId: number, offset: number): void {
     const session = this.host.state().session;
     if (!session || !this.available()) return;
-    // Not English the proofreader checked comes first: formatting there too would otherwise say "can't send safely".
+    // Text not checked, or in a language the chosen model does not rewrite, comes first: formatting there too would otherwise say "can't send safely".
     const span = sentenceSpanAt(session, paraId, offset);
     const languages = modelLanguages(this.host.state().settings.modelSha256);
     if (span && !helperReads(session, paraId, span, languages)) return this.tell(msg('ai.notChecked'));

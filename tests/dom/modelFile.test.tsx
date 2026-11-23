@@ -41,7 +41,7 @@ describe('the model file picker', () => {
   });
 
   it("Dhir's file says Kashiro can't run it yet, as a warning, with no licence line", () => {
-    const group = openModelFile({ modelPath: 'C:\models\dhir.gguf', modelSha256: DHIR_MODEL.sha256 });
+    const group = openModelFile({ modelPath: '/models/dhir.gguf', modelSha256: DHIR_MODEL.sha256 });
     const line = within(group).getByText("Kashiro can't run Dhīr 5B-A1.7B (Q4_K_M) yet: it needs a newer llama.cpp. Your file is fine; keep it.");
     expect(line.className).toBe('hint warning');
     expect(within(group).queryByText(/licence/)).toBeNull();

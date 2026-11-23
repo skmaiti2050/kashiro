@@ -228,9 +228,44 @@ describe('only checked English goes to the helper', () => {
       { linter, scriptEngines: devanagariEngines(fakeEngine()) },
     );
     s.addCandidates(sentenceStyleLints(s));
+    const englishOnly = await start([{ id: 0, text: PARA0 }]);
+    englishOnly.addCandidates(sentenceStyleLints(englishOnly));
     const picked = pickSentences(s, 10, ['en']);
-    expect(picked.length).toBeGreaterThan(0);
-    expect(picked.every((p) => p.paraId === 0)).toBe(true);
+    expect(picked).toEqual(pickSentences(englishOnly, 10, ['en']));
+    expect(picked.map((p) => [p.paraId, p.text, p.language])).toEqual([
+      [0, 'The cat sat on the mat.', 'en'],
+      [0, 'The dog lay by the door.', 'en'],
+      [0, 'Birds sang in the old tree.', 'en'],
+    ]);
+  });
+
+  it('an English paragraph the linter failed on is not read, and the other paragraph still is', async () => {
+    // The real linter, except that it throws (as Harper does when it panics) on a batch holding BOOM.
+    const failing: RulesLinter = {
+      get variant() {
+        return linter.variant;
+      },
+      lintParagraphs: async (paras, language) => {
+        if (paras.some((p) => p.text.includes('BOOM'))) throw new Error('RuntimeError: unreachable');
+        return linter.lintParagraphs(paras, language);
+      },
+      lintSpelling: async (paras, variant) => {
+        if (paras.some((p) => p.text.includes('BOOM'))) throw new Error('RuntimeError: unreachable');
+        return linter.lintSpelling(paras, variant);
+      },
+      addWords: (w) => linter.addWords(w),
+      setVariant: (v) => linter.setVariant(v),
+    };
+    const s = await CheckSession.start(
+      [{ id: 0, text: 'BOOM goes the paragraph.' }, { id: 1, text: 'It was late.' }],
+      { preset: 'business', variant: 'American', fallbackVariant: 'American', language: 'plaintext', dictionary: [] },
+      { linter: failing },
+    );
+    expect(s.uncheckedParagraphs()).toEqual([0]);
+    s.addCandidates(sentenceStyleLints(s));
+    expect(helperReads(s, 0, { start: 0, end: 4 }, ['en'])).toBe(false);
+    expect(helperReads(s, 1, { start: 0, end: 12 }, ['en'])).toBe(true);
+    expect(pickSentences(s, 10, ['en']).map((p) => [p.paraId, p.text])).toEqual([[1, 'It was late.']]);
   });
 
   it('a Hindi model reads checked Hindi', async () => {

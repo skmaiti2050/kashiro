@@ -40,7 +40,7 @@ function startedHelper(host: HelperHost): Promise<WritingHelper> | null {
   );
 }
 
-/** The local writing helper, started on first use; null while AI rewrites are off or no model is chosen. */
+/** The local writing helper, started on first use; null while AI rewrites are off, no model is chosen or the chosen model cannot run yet. */
 export function helper(host: HelperHost): Promise<Rewriter> | null {
   return startedHelper(host)?.then((h) => h.rewriter) ?? null;
 }

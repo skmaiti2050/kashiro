@@ -80,6 +80,7 @@ export function pickSentences(session: CheckSession, budget: number, languages: 
       const score = scoreOf(p.text.slice(span.start, span.end), paraLints.filter((c) => overlaps(c.span, span)));
       if (score === 0) continue;
       const text = safeToRewrite(p, span, paraEdits);
+      // helperReads already proved the engine's language is non-empty, so the `!`s are safe.
       if (text !== null) scored.push({ score, sentence: { paraId: p.id, span, text, language: session.engineOf(p.id)!.language! } });
     }
   }
