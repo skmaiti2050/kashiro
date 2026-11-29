@@ -13,6 +13,8 @@ export interface ConversionHost {
   /** The sentence at `span` as it reads now (accepted edits applied), or null when an edit crosses its edge. */
   sentenceNow(paraId: number, span: Span): string | null;
   status(id: string): Status | undefined;
+  /** The paragraph's fact-locked spans (names, numbers, quotes…). */
+  lockedSpans(paraId: number): readonly Span[];
   /** Adds a pending review candidate. */
   addCandidate(c: Candidate): void;
   /** Puts `c` in place of the candidate with its id, pending again. */
@@ -43,15 +45,17 @@ export class SessionConversions {
   /**
    * Adds `converted` as a pending review candidate (kind 'Transliteration') replacing the sentence at `span`.
    * 'stale' when the sentence no longer reads `sentText`. A sentence keeps one pending conversion: a second add
-   * replaces it.
+   * replaces it. 'unsafe' (nothing added) when `converted` does not keep every locked text of the sentence unchanged
+   * and in order.
    */
-  add(paraId: number, span: Span, converted: string, source: 'xlit' | 'llm', sentText: string): 'added' | 'stale' {
+  add(paraId: number, span: Span, converted: string, source: 'xlit' | 'llm', sentText: string): 'added' | 'stale' | 'unsafe' {
     const p = this.host.paragraph(paraId);
     if (!p) throw new Error(`unknown paragraph ${paraId}`);
     if (span.start < 0 || span.end > p.text.length || span.start >= span.end) {
       throw new Error(`span ${span.start}-${span.end} is not inside paragraph ${paraId}`);
     }
     if (this.host.sentenceNow(paraId, span) !== sentText) return 'stale';
+    if (!keepsLockedText(p.text, span, this.host.lockedSpans(paraId), converted)) return 'unsafe';
     const id = conversionId(paraId, span);
     const candidate: Candidate = {
       id,
@@ -97,7 +101,10 @@ export class SessionConversions {
     return out;
   }
 
-  /** A pending conversion whose sentence changed would drop that edit if applied: it is withdrawn (superseded). */
+  /**
+   * A pending conversion whose sentence changed would drop that edit if applied: it is withdrawn (superseded). It
+   * does not come back if the edit is undone: the writer runs "Convert to Hindi" again.
+   */
   withdrawStale(): void {
     for (const [id, sent] of this.made) {
       if (this.host.status(id) !== 'pending') continue;
@@ -114,4 +121,20 @@ const CONVERSION_ID = /^xlit:(\d+):(\d+)-(\d+)$/;
 function parseConversionId(id: string): [number, Span] {
   const [, paraId, start, end] = CONVERSION_ID.exec(id)!.map(Number);
   return [paraId, { start, end }];
+}
+
+/**
+ * Every locked text touching the sentence appears in `converted`, unchanged and in order (CLAUDE.md rule 1: no
+ * caller, model or LLM, may change a name or number). A locked span crossing the sentence's edge is unsafe.
+ */
+function keepsLockedText(text: string, span: Span, locked: readonly Span[], converted: string): boolean {
+  const inside = locked.filter((l) => l.start < span.end && span.start < l.end).sort((a, b) => a.start - b.start);
+  let from = 0;
+  for (const l of inside) {
+    if (l.start < span.start || l.end > span.end) return false;
+    const at = converted.indexOf(text.slice(l.start, l.end), from);
+    if (at < 0) return false;
+    from = at + (l.end - l.start);
+  }
+  return true;
 }

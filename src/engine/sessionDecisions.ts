@@ -28,7 +28,8 @@ export function rankDecisions(s: SessionState): { top: Decision[]; more: Decisio
   }
   const { decisions, blocked } = buildDecisions(pending, tiers, {
     // Candidates on fact-locked spans (names, numbers, quotes…) are demoted: ranked last, never dropped.
-    // Except guarded rewrites and conversions: they cover the whole sentence and the guard kept its locked text intact.
+    // Except guarded rewrites and conversions: they cover the whole sentence, and the guard (rewrites) or
+    // SessionConversions.add's lock check (conversions) kept its locked text intact.
     fold: (c) =>
       !s.rewrites.isGuarded(c.id) && !s.conversions.isConversion(c.id) && foldsUnderMore(c, s.ctx.locked.get(c.paraId), s.paras.get(c.paraId)?.text),
     typoWords: s.typoWords,

@@ -68,12 +68,36 @@ describe('addConversion', () => {
   });
 });
 
+describe('locked text', () => {
+  const NAMED = 'kal Ravi ne 500 rupaye diye.';
+  const NAMED_SPAN = { start: 0, end: NAMED.length };
+
+  it("refuses ('unsafe', nothing added) a conversion that changes a locked name or number", async () => {
+    const s = await start(NAMED);
+    expect(s.lockedSpans(0).map((l) => NAMED.slice(l.start, l.end))).toEqual(expect.arrayContaining(['Ravi', '500']));
+    expect(s.addConversion(0, NAMED_SPAN, 'कल रवि ने 500 रुपये दिए।', 'llm', NAMED)).toBe('unsafe');
+    expect(s.addConversion(0, NAMED_SPAN, 'कल Ravi ने ५०० रुपये दिए।', 'xlit', NAMED)).toBe('unsafe');
+    expect(s.addConversion(0, NAMED_SPAN, 'कल 500 ने Ravi रुपये दिए।', 'llm', NAMED)).toBe('unsafe');
+    expect(conversions(s)).toHaveLength(0);
+  });
+
+  it('adds one that keeps them byte-identical and in order', async () => {
+    const s = await start(NAMED);
+    expect(s.addConversion(0, NAMED_SPAN, 'कल Ravi ने 500 रुपये दिए।', 'xlit', NAMED)).toBe('added');
+  });
+});
+
 describe('applyConversions', () => {
   it('applies all pending conversions in one undo step', async () => {
     const s = await start(TEXT);
     s.addConversion(0, FIRST_SPAN, FIRST_HINDI, 'xlit', FIRST);
     s.addConversion(0, SECOND_SPAN, SECOND_HINDI, 'xlit', SECOND);
-    const batch = s.applyConversions(conversions(s).map((c) => c.id));
+    const ids = conversions(s).map((c) => c.id);
+    // Never pre-ticked: each is a single decision, or a batch with every member unticked.
+    for (const d of allDecisions(s).filter((x) => x.candidateIds.some((id) => ids.includes(id)))) {
+      expect(d.kind === 'single' || ids.every((id) => !d.candidateIds.includes(id) || d.startUnticked?.includes(id))).toBe(true);
+    }
+    const batch = s.applyConversions(ids);
     expect(s.outputText(0)).toBe(`${FIRST_HINDI} ${SECOND_HINDI}`);
     s.undoBatch(batch);
     expect(s.outputText(0)).toBe(TEXT);

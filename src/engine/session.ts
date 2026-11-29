@@ -116,6 +116,7 @@ export class CheckSession {
       paragraph: (paraId) => this.s.paras.get(paraId),
       sentenceNow,
       status: (id) => this.s.ledger.status.get(id),
+      lockedSpans: (paraId) => this.s.ctx.locked.get(paraId) ?? [],
       addCandidate: (c) => this.addCandidates([c]),
       replace: (c) => {
         this.s.cands.set(c.id, c);
@@ -432,8 +433,8 @@ export class CheckSession {
     return this.s.rewrites.applyAll(candidateIds);
   }
 
-  /** A "Convert to Hindi" suggestion for a sentence; 'stale' when it no longer reads `sentText` (see SessionConversions.add). */
-  addConversion(paraId: number, span: Span, converted: string, source: 'xlit' | 'llm', sentText: string): 'added' | 'stale' {
+  /** A "Convert to Hindi" suggestion for a sentence; 'stale' when it no longer reads `sentText`, 'unsafe' when it changes locked text (see SessionConversions.add). */
+  addConversion(paraId: number, span: Span, converted: string, source: 'xlit' | 'llm', sentText: string): 'added' | 'stale' | 'unsafe' {
     return this.s.conversions.add(paraId, span, converted, source, sentText);
   }
 
