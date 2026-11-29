@@ -29,6 +29,12 @@ describe('passesConversionGuard', () => {
   it('passes a decomposed nukta (NFC-equal)', () => {
     expect(passesConversionGuard(original, candidates, 'कल हम बाज\u093C\u0000'.slice(0, -1) + 'ार गए थे।'.normalize('NFD'))).toBe(true);
   });
+  it('a reply that converts no word falls back (Task 9: the helper echoed the sentence)', () => {
+    expect(passesConversionGuard(original, candidates, 'kal hum bazaar gaye the.')).toBe(false);
+  });
+  it('a reply that leaves some convertible words as written passes', () => {
+    expect(passesConversionGuard(original, candidates, 'कल hum बाज़ार gaye the.')).toBe(true);
+  });
   it('a dropped word falls back', () => {
     expect(passesConversionGuard(original, candidates, 'कल हम बाज़ार गए।')).toBe(false);
   });

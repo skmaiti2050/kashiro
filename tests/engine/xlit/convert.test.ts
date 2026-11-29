@@ -50,6 +50,14 @@ describe('convertDocument', () => {
     expect(conversions(session)).toEqual([['कल हम बजार गए थे।', 'xlit']]);
   });
 
+  it("a reply that converts nothing falls back to the plain conversion, source 'xlit'", async () => {
+    const session = await start('kal hum bazaar gaye the.');
+    const helper = { convert: vi.fn(async () => 'kal hum bazaar gaye the.') };
+    const run = await convertDocument(session, transliterate, helper, live(), noProgress);
+    expect(run).toEqual({ added: 1, helperChosen: 0, fellBack: 1, stale: 0, unsafe: 0, cancelled: false });
+    expect(conversions(session)).toEqual([['कल हम बजार गए थे।', 'xlit']]);
+  });
+
   it("without a helper every conversion is plain, source 'xlit', and each word is decoded once", async () => {
     transliterate.mockClear();
     const session = await start('kal hum bazaar gaye the. mujhe bazaar nahi milo.');

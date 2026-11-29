@@ -11,7 +11,8 @@ const DEVANAGARI_FULL_STOP = '।';
  * True only when `converted` is the sentence with its words swapped for the model's spellings and nothing else:
  * the same number of words in the same order, each convertible word one of its candidates (NFC) or left as it was,
  * each protected word byte-identical, and the text between words identical. The final "." may become "।" only when
- * every word converted (same rule as plainConversion).
+ * every word converted (same rule as plainConversion). At least one convertible word must change: a reply that echoes
+ * the sentence converts nothing and would hide the plain conversion (#42 Task 9, Dhīr).
  */
 export function passesConversionGuard(
   sentence: ConversionSentence,
@@ -22,6 +23,7 @@ export function passesConversionGuard(
   if (tokens.length !== sentence.words.length) return false;
 
   let allConverted = true;
+  let anyConverted = false;
   for (const [i, word] of sentence.words.entries()) {
     const token = tokens[i][0];
     if (token === word.text) {
@@ -32,7 +34,9 @@ export function passesConversionGuard(
     const spellings = candidates.get(word.text) ?? [];
     const normalised = token.normalize('NFC');
     if (!spellings.some((s) => s.text.normalize('NFC') === normalised)) return false;
+    anyConverted = true;
   }
+  if (!anyConverted) return false;
 
   const lastGap = gapAfter(sentence.text, sentence.words.at(-1)?.span.end ?? 0);
   for (let i = 0; i <= tokens.length; i++) {

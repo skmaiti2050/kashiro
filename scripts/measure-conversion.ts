@@ -25,8 +25,8 @@ import { serveXlit } from '../src/ui/xlit/serveXlit';
 import { createWorkerXlitModel, type XlitWorkerLike } from '../src/ui/xlit/workerXlitModel';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-/** A word token, as convertible.ts splits sentences ("kal", "हिंदी"). */
-const WORD_TOKEN = /[\p{L}\p{M}\p{N}]+/gu;
+/** A word in converted text, as conversionGuard.ts splits it: letters, marks, digits and ZWJ/ZWNJ ("कल", "हिंदी"). */
+const WORD_RUN = /[\p{L}\p{M}\p{N}‌‍]+/gu;
 
 interface Sample {
   romanised: string;
@@ -57,7 +57,7 @@ function inProcessWorker(): XlitWorkerLike {
   return worker;
 }
 
-const tokens = (text: string) => text.normalize('NFC').match(WORD_TOKEN) ?? [];
+const tokens = (text: string) => text.normalize('NFC').match(WORD_RUN) ?? [];
 
 async function measure(samples: Sample[], linter: RulesLinter, model: XlitModel, helper: LlmClient | null): Promise<Result> {
   const total: ConversionRun = { added: 0, helperChosen: 0, fellBack: 0, stale: 0, unsafe: 0, cancelled: false };
@@ -88,12 +88,12 @@ async function measure(samples: Sample[], linter: RulesLinter, model: XlitModel,
   return result;
 }
 
-function report(name: string, result: Result, sentences: number): void {
+function report(name: string, result: Result, sentences: number, withHelper: boolean): void {
   const { run } = result;
   console.log(`\n== ${name} ==`);
   console.log(`exact sentences: ${result.exact}/${sentences}`);
   console.log(`per-word accuracy: ${result.wordsRight}/${result.words} = ${((100 * result.wordsRight) / Math.max(1, result.words)).toFixed(1)}%`);
-  console.log(`helper chosen: ${run.helperChosen}, refused by the guard (fellBack): ${run.fellBack}, did not fit: ${name === 'helper' ? sentences - result.undetected.length - run.helperChosen - run.fellBack : 0}`);
+  console.log(`helper chosen: ${run.helperChosen}, refused by the guard (fellBack): ${run.fellBack}, did not fit: ${withHelper ? sentences - result.undetected.length - run.helperChosen - run.fellBack : 0}`);
   console.log(`stale: ${run.stale}, unsafe: ${run.unsafe}`);
   if (result.undetected.length) console.log(`not detected: ${result.undetected.join(' | ')}`);
   for (const row of result.rows) {
@@ -110,8 +110,8 @@ async function main(): Promise<void> {
   await loadRomanisedModel();
   const model = await createWorkerXlitModel((name) => readFile(path.join(ROOT, 'resources/xlit', name)), inProcessWorker);
   const helper = new LlmClient({ port: Number(portArg), apiKey, sampling: DHIR_MODEL.sampling });
-  report('plain', await measure(sentences, linter, model, null), sentences.length);
-  report('helper', await measure(sentences, linter, model, helper), sentences.length);
+  report('plain', await measure(sentences, linter, model, null), sentences.length, false);
+  report('helper', await measure(sentences, linter, model, helper), sentences.length, true);
 }
 
 await main();
