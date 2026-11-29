@@ -1,0 +1,30 @@
+{
+  "note": "Romanised Hindi sentences with the expected Devanagari for scripts/measure-conversion.ts. Provisional until native review (#3). English words and names stay in Latin; the final '.' becomes '।' only when every word converts.",
+  "sentences": [
+    { "romanised": "kal hum bazaar gaye the.", "devanagari": "कल हम बाज़ार गए थे।" },
+    { "romanised": "mujhe lagta hai ki wo nahi aayega.", "devanagari": "मुझे लगता है कि वो नहीं आएगा।" },
+    { "romanised": "usne kaha ki uski behen ki shaadi agle mahine hai.", "devanagari": "उसने कहा कि उसकी बहन की शादी अगले महीने है।" },
+    { "romanised": "ye kitaben bahut achhi hain.", "devanagari": "ये किताबें बहुत अच्छी हैं।" },
+    { "romanised": "wo log kal yahan the.", "devanagari": "वो लोग कल यहाँ थे।" },
+    { "romanised": "meri dadi bahut khush thi.", "devanagari": "मेरी दादी बहुत खुश थी।" },
+    { "romanised": "hum bazar se sabzi laye.", "devanagari": "हम बाज़ार से सब्ज़ी लाए।" },
+    { "romanised": "mujhe nahin pata tha.", "devanagari": "मुझे नहीं पता था।" },
+    { "romanised": "Rahul ne meeting cancel kar di.", "devanagari": "Rahul ने meeting cancel कर दी." },
+    { "romanised": "aaj office mein bahut kaam hai.", "devanagari": "आज office में बहुत काम है." },
+    { "romanised": "Priya ka phone nahi laga.", "devanagari": "Priya का phone नहीं लगा." },
+    { "romanised": "kya tum kal school jaoge?", "devanagari": "क्या तुम कल school जाओगे?" },
+    { "romanised": "maine report kal bhej di thi.", "devanagari": "मैंने report कल भेज दी थी." },
+    { "romanised": "baarish ki wajah se train late thi.", "devanagari": "बारिश की वजह से train late थी." },
+    { "romanised": "ghar pe sab theek hai.", "devanagari": "घर पे सब ठीक है।" },
+    { "romanised": "wo mera dost hai aur hum saath padhte the.", "devanagari": "वो मेरा दोस्त है और हम साथ पढ़ते थे।" },
+    { "romanised": "tumhe pata hai ki wo kahan rehti hai?", "devanagari": "तुम्हें पता है कि वो कहाँ रहती है?" },
+    { "romanised": "bachche bahar khel rahe hain.", "devanagari": "बच्चे बाहर खेल रहे हैं।" },
+    { "romanised": "hamare paas samay nahi hai.", "devanagari": "हमारे पास समय नहीं है।" },
+    { "romanised": "Amit aur Neha kal dilli ja rahe hain.", "devanagari": "Amit और Neha कल दिल्ली जा रहे हैं." },
+    { "romanised": "khana bahut swadisht tha.", "devanagari": "खाना बहुत स्वादिष्ट था।" },
+    { "romanised": "unki beti doctor hai.", "devanagari": "उनकी बेटी doctor है." },
+    { "romanised": "main thodi der mein aata hoon.", "devanagari": "मैं थोड़ी देर में आता हूँ।" },
+    { "romanised": "is saal garmi bahut padi.", "devanagari": "इस साल गर्मी बहुत पड़ी।" },
+    { "romanised": "kal ki party mein sab log aaye the.", "devanagari": "कल की party में सब लोग आए थे." }
+  ]
+}

@@ -32,6 +32,7 @@
     "portable:zip": "tsx scripts/portable-zip.ts",
     "release": "tsx scripts/release.ts",
     "measure:llm": "tsx scripts/measure-llm.ts",
+    "measure:conversion": "tsx scripts/measure-conversion.ts",
     "snapshots": "tsx scripts/build-snapshots.ts",
     "deps:status": "tsx scripts/deps-status.ts",
     "deps:accept-permissions": "tsx scripts/accept-permissions.ts",
