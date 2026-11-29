@@ -28,9 +28,9 @@ export function rankDecisions(s: SessionState): { top: Decision[]; more: Decisio
   }
   const { decisions, blocked } = buildDecisions(pending, tiers, {
     // Candidates on fact-locked spans (names, numbers, quotes…) are demoted: ranked last, never dropped.
-    // Except guarded rewrites: they cover the whole sentence and the guard kept its locked text intact.
+    // Except guarded rewrites and conversions: they cover the whole sentence and the guard kept its locked text intact.
     fold: (c) =>
-      !s.rewrites.isGuarded(c.id) && foldsUnderMore(c, s.ctx.locked.get(c.paraId), s.paras.get(c.paraId)?.text),
+      !s.rewrites.isGuarded(c.id) && !s.conversions.isConversion(c.id) && foldsUnderMore(c, s.ctx.locked.get(c.paraId), s.paras.get(c.paraId)?.text),
     typoWords: s.typoWords,
     paraText: s.ctx.paraText,
     // Inside an existing tracked change: can't be applied, so never in `top`.
@@ -41,6 +41,7 @@ export function rankDecisions(s: SessionState): { top: Decision[]; more: Decisio
     onCommand: (c) => overlapsLocked(c, s.ctx.commandSpans?.get(c.paraId)),
     // The romanised model is English's: another engine's flags never load it, so they must not reach it.
     englishParagraph: (paraId) => isEnglishParagraph(s.ctx, paraId),
+    convertingSentences: s.conversions.pendingSpans(),
     untickedOnCard: (fixes) => {
       const unknownWords = spellingFlagSpans(s);
       const commandText = new Map<number, Span[]>();

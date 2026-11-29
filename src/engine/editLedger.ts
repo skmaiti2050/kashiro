@@ -59,13 +59,13 @@ export class EditLedger {
    * A pending rule fix inside an edit the user applied (an AI rewrite, another card) was made for the text that
    * edit replaced: applying it would supersede the edit and change words outside its own span (final F13 review
    * I-2). It leaves the review, as superseded, while such an edit covers it, and comes back pending once none does.
-   * AI rewrites are left to HelperRewrites.withdrawStale; an auto-fix still yields to a newer edit, as before.
+   * AI rewrites and conversions are left to their own withdrawStale; an auto-fix still yields to a newer edit, as before.
    */
   withdrawCovered(): void {
     const userEdits = [...this.cands.values()].filter((o) => this.status.get(o.id) === 'applied' && !this.autoApplied.has(o.id));
     const editOver = (c: Candidate) => userEdits.find((o) => o.id !== c.id && o.paraId === c.paraId && overlaps(o.span, c.span));
     for (const c of this.cands.values()) {
-      if (c.source === 'llm') continue;
+      if (c.source === 'llm' || c.source === 'xlit') continue;
       const status = this.status.get(c.id);
       const withdrawnBy = status === 'superseded' ? this.coveredBy.get(c.id) : undefined;
       if (status !== 'pending' && withdrawnBy === undefined) continue;

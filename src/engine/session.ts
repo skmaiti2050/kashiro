@@ -12,6 +12,7 @@ import { DEFAULT_MODULES, type ModuleSwitches } from './modules';
 import { sentenceWithEdits } from './sentences';
 import type { GuardVerdict } from './llm/guard';
 import { HelperRewrites } from './sessionRewrites';
+import { SessionConversions } from './sessionConversions';
 import { countRankedDecisions, isOnWordCard, rankDecisions, resolveDecision } from './sessionDecisions';
 import { applyBatch, applyMembers, holdBackUndone, markUnplaceable, newBatchId, rejectDecision, undo, undoBatch } from './sessionEdits';
 import { acceptWordCard, addFlaggedWord, addWord } from './sessionDictionary';
@@ -65,7 +66,7 @@ export class CheckSession {
     termMinRepeats: number,
   ) {
     const cands = new Map<string, Candidate>();
-    const state: Omit<SessionState, 'rewrites'> = {
+    const state: Omit<SessionState, 'rewrites' | 'conversions'> = {
       paras: new Map<number, Paragraph>(),
       cands,
       tiers: new Map<string, Tier>(),
@@ -90,7 +91,7 @@ export class CheckSession {
     });
     const rewrites = new HelperRewrites({
       paragraph: (paraId) => this.s.paras.get(paraId),
-      sentenceNow: (paraId, span) => sentenceWithEdits(this.s.paras.get(paraId)!.text, span, this.acceptedEdits().filter((e) => e.paraId === paraId)),
+      sentenceNow: (paraId, span) => sentenceNow(paraId, span),
       candidate: (id) => this.s.cands.get(id),
       status: (id) => this.s.ledger.status.get(id),
       rejectedByUser: (id) => this.s.userRejected.has(id),
@@ -109,7 +110,24 @@ export class CheckSession {
       reject: (id) => this.reject(id),
       engineLanguage: (paraId) => this.engineOf(paraId)?.language ?? null,
     });
-    this.s = { ...state, rewrites };
+    const sentenceNow = (paraId: number, span: Span) =>
+      sentenceWithEdits(this.s.paras.get(paraId)!.text, span, this.acceptedEdits().filter((e) => e.paraId === paraId));
+    const conversions = new SessionConversions({
+      paragraph: (paraId) => this.s.paras.get(paraId),
+      sentenceNow,
+      status: (id) => this.s.ledger.status.get(id),
+      addCandidate: (c) => this.addCandidates([c]),
+      replace: (c) => {
+        this.s.cands.set(c.id, c);
+        this.s.ledger.replacement.delete(c.id);
+        this.s.ledger.record(c.id, 'pending', false);
+      },
+      withdraw: (id, reason) => this.s.ledger.record(id, 'superseded', false, reason),
+      applyOne: (id) => applyMembers(this.s, id, [this.s.cands.get(id)!], 0),
+      newBatch: () => newBatchId(this.s),
+      joinBatch: (id, batchId) => this.s.batchOf.set(id, batchId),
+    });
+    this.s = { ...state, rewrites, conversions };
   }
 
   static async start(paras: Paragraph[], opts: CheckOptions, deps: SessionDeps = {}): Promise<CheckSession> {
@@ -412,6 +430,16 @@ export class CheckSession {
   /** "Accept all helper suggestions", one undo step (see HelperRewrites.applyAll). Returns the batch id. */
   applyRewrites(candidateIds: string[]): string {
     return this.s.rewrites.applyAll(candidateIds);
+  }
+
+  /** A "Convert to Hindi" suggestion for a sentence; 'stale' when it no longer reads `sentText` (see SessionConversions.add). */
+  addConversion(paraId: number, span: Span, converted: string, source: 'xlit' | 'llm', sentText: string): 'added' | 'stale' {
+    return this.s.conversions.add(paraId, span, converted, source, sentText);
+  }
+
+  /** "Accept all conversions", one undo step. Returns the batch id. */
+  applyConversions(candidateIds: string[]): string {
+    return this.s.conversions.applyAll(candidateIds);
   }
 
   /** After a re-check: the AI answers on unchanged paragraphs come back (see HelperRewrites.carryFrom). Old id → new id. */

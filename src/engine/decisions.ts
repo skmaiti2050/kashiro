@@ -188,6 +188,8 @@ interface DecisionOptions {
   onCommand?: (c: Candidate) => boolean;
   /** Paragraphs English checks (default all): only their flags can be words in Indian languages (romanised model). */
   englishParagraph?: (paraId: number) => boolean;
+  /** paraId → sentences with a pending conversion to Hindi: their words leave the words in Indian languages card. */
+  convertingSentences?: ReadonlyMap<number, Span[]>;
 }
 
 /** Decisions grouped by batch key, in first-appearance order. */
@@ -249,6 +251,7 @@ export function buildDecisions(
     untickedOnCard = () => [],
     onCommand = () => false,
     englishParagraph = () => true,
+    convertingSentences,
   }: DecisionOptions = {},
 ): { safe: string[]; decisions: Decision[]; demoted: string[]; blocked: Decision[] } {
   const reviewFlags = cands.filter((c) => (tiers.get(c.id) ?? 'review') === 'review');
@@ -256,8 +259,10 @@ export function buildDecisions(
     paraText && modules.termsCard ? findTerms(reviewFlags, paraText, termMinRepeats, typoWords) : new Map<string, number>();
   // A term's capitalised uses ("Dosha" mid-sentence) join the terms card too: one word, one card.
   const isTermFlag = (c: Candidate) => WORD_REWRITE_KINDS.has(c.kind) && terms.has(c.original.toLowerCase());
+  const inConvertingSentence = (c: Candidate) =>
+    convertingSentences?.get(c.paraId)?.some((s) => c.span.start >= s.start && c.span.end <= s.end) ?? false;
   const otherLanguage = modules.otherLanguageCard
-    ? findOtherLanguageWords(reviewFlags.filter((c) => englishParagraph(c.paraId)), typoWords, new Set(terms.keys()), foreignSentences)
+    ? findOtherLanguageWords(reviewFlags.filter((c) => englishParagraph(c.paraId) && !inConvertingSentence(c)), typoWords, new Set(terms.keys()), foreignSentences)
     : new Set<string>();
   const isOtherLanguageFlag = (c: Candidate) => WORD_REWRITE_KINDS.has(c.kind) && otherLanguage.has(c.original.toLowerCase());
   const safe: string[] = [];

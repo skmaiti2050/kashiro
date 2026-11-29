@@ -1,0 +1,105 @@
+/** "Convert to Hindi" suggestions in a CheckSession (#42 Task 5): review-tier, unticked, one undo step, withdrawn when stale. */
+import { describe, it, expect, beforeAll } from 'vitest';
+import { CheckSession } from '@/engine/session';
+import { createLinter, type RulesLinter } from '@/engine/linter';
+import { loadRomanisedModel } from '@/engine/romanised/classifier';
+import { OTHER_LANGUAGE_CARD_ID } from '@/engine/decisions';
+
+let linter: RulesLinter;
+beforeAll(async () => {
+  linter = await createLinter('American');
+  await loadRomanisedModel();
+});
+
+const start = (text: string) =>
+  CheckSession.start([{ id: 0, text }], { preset: 'business', variant: 'American', fallbackVariant: 'American', language: 'plaintext', dictionary: [] }, { linter });
+
+const FIRST = 'kal hum bazaar gaye the.';
+const SECOND = 'mujhe bazaar nahi milo.';
+const TEXT = `${FIRST} ${SECOND}`;
+const FIRST_SPAN = { start: 0, end: FIRST.length };
+const SECOND_SPAN = { start: FIRST.length + 1, end: TEXT.length };
+const FIRST_HINDI = 'कल हम बाज़ार गए थे।';
+const SECOND_HINDI = 'मुझे बाज़ार नहीं मिलो।';
+
+const conversions = (s: CheckSession) => s.candidates().filter((c) => c.kind === 'Transliteration');
+const statusOf = (s: CheckSession, id: string) => s.outcomes().find((o) => o.candidate.id === id)!.status;
+const allDecisions = (s: CheckSession) => {
+  const { top, more } = s.decisions();
+  return [...top, ...more];
+};
+const cardWords = (s: CheckSession) => {
+  const card = allDecisions(s).find((d) => d.id === OTHER_LANGUAGE_CARD_ID);
+  const byId = new Map(s.candidates().map((c) => [c.id, c]));
+  return (card?.candidateIds ?? []).map((id) => byId.get(id)!.original.toLowerCase());
+};
+
+describe('addConversion', () => {
+  it('makes one review-tier, unticked Transliteration candidate spanning the sentence', async () => {
+    const s = await start(TEXT);
+    expect(s.addConversion(0, FIRST_SPAN, FIRST_HINDI, 'xlit', FIRST)).toBe('added');
+    expect(conversions(s)).toHaveLength(1);
+    const c = conversions(s)[0];
+    expect(c).toMatchObject({ span: FIRST_SPAN, original: FIRST, replacements: [FIRST_HINDI], source: 'xlit', message: 'Convert to Hindi' });
+    expect(s.tier(c.id)).toBe('review');
+    expect(statusOf(s, c.id)).toBe('pending');
+    const decision = allDecisions(s).find((d) => d.candidateIds.includes(c.id))!;
+    // A single decision is never ticked; a batch lists every member in startUnticked.
+    expect(decision.kind === 'single' || decision.startUnticked?.includes(c.id)).toBe(true);
+  });
+
+  it('an LLM conversion is review-tier too', async () => {
+    const s = await start(TEXT);
+    s.addConversion(0, FIRST_SPAN, FIRST_HINDI, 'llm', FIRST);
+    expect(s.tier(conversions(s)[0].id)).toBe('review');
+  });
+
+  it('a second conversion of the same sentence replaces the pending one', async () => {
+    const s = await start(TEXT);
+    s.addConversion(0, FIRST_SPAN, 'कल', 'xlit', FIRST);
+    expect(s.addConversion(0, FIRST_SPAN, FIRST_HINDI, 'llm', FIRST)).toBe('added');
+    expect(conversions(s).map((c) => [c.replacements[0], c.source])).toEqual([[FIRST_HINDI, 'llm']]);
+  });
+
+  it("returns 'stale' and adds nothing when the sentence no longer reads as sent", async () => {
+    const s = await start(TEXT);
+    expect(s.addConversion(0, FIRST_SPAN, FIRST_HINDI, 'xlit', 'kal hum bazar gaye the.')).toBe('stale');
+    expect(conversions(s)).toHaveLength(0);
+  });
+});
+
+describe('applyConversions', () => {
+  it('applies all pending conversions in one undo step', async () => {
+    const s = await start(TEXT);
+    s.addConversion(0, FIRST_SPAN, FIRST_HINDI, 'xlit', FIRST);
+    s.addConversion(0, SECOND_SPAN, SECOND_HINDI, 'xlit', SECOND);
+    const batch = s.applyConversions(conversions(s).map((c) => c.id));
+    expect(s.outputText(0)).toBe(`${FIRST_HINDI} ${SECOND_HINDI}`);
+    s.undoBatch(batch);
+    expect(s.outputText(0)).toBe(TEXT);
+  });
+});
+
+describe('a stale conversion is withdrawn', () => {
+  it('when an edit inside its sentence is accepted', async () => {
+    const s = await start(TEXT);
+    s.addCandidates([
+      { id: 'test:bazar', paraId: 0, span: { start: 8, end: 14 }, original: 'bazaar', replacements: ['bazar'], kind: 'WordChoice', message: 'x', source: 'rules' },
+    ]);
+    s.addConversion(0, FIRST_SPAN, FIRST_HINDI, 'xlit', FIRST);
+    const id = conversions(s)[0].id;
+    s.accept('test:bazar');
+    expect(statusOf(s, id)).toBe('superseded');
+    expect(() => s.applyConversions([id])).toThrow(/not a pending conversion/);
+  });
+});
+
+describe('the words in Indian languages card', () => {
+  // Harper knows "bazaar"; "mujhe" is the card's word in this text.
+  it('no longer lists a word while its sentence has a pending conversion', async () => {
+    const s = await start(TEXT);
+    expect(cardWords(s)).toContain('mujhe');
+    s.addConversion(0, SECOND_SPAN, SECOND_HINDI, 'xlit', SECOND);
+    expect(cardWords(s)).not.toContain('mujhe');
+  });
+});

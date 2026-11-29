@@ -80,11 +80,12 @@ export function undoBatch(s: SessionState, batchId: string): void {
 
 /**
  * After the text changed: a rule fix inside an edit the user applied leaves the review (and one no longer covered
- * comes back), and so does a pending AI rewrite of a sentence that now reads differently.
+ * comes back), and so does a pending AI rewrite or conversion of a sentence that now reads differently.
  */
 function withdrawOutdated(s: SessionState): void {
   s.ledger.withdrawCovered();
   s.rewrites.withdrawStale();
+  s.conversions.withdrawStale();
 }
 
 /**

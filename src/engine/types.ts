@@ -19,7 +19,8 @@ export interface Paragraph {
   afterBlankLine?: boolean;
 }
 
-export type Source = 'rules' | 'hygiene' | 'llm' | 'preset';
+/** 'xlit': a conversion to Hindi made by the on-device transliteration model (#42). */
+export type Source = 'rules' | 'hygiene' | 'llm' | 'preset' | 'xlit';
 
 export interface Candidate {
   id: string;
@@ -28,7 +29,7 @@ export interface Candidate {
   original: string;
   /** Empty for "no fix, just a flag". */
   replacements: string[];
-  /** Harper LintKind, or 'Invisible' | 'Variant' | 'Contraction' | 'Rewrite'. */
+  /** Harper LintKind, or 'Invisible' | 'Variant' | 'Contraction' | 'Rewrite' | 'Transliteration'. */
   kind: string;
   message: string;
   source: Source;

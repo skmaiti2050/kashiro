@@ -2,6 +2,7 @@ import type { ReviewDepth } from './depth';
 import type { EditLedger } from './editLedger';
 import type { LanguageEngine } from './languageEngine';
 import type { HelperRewrites } from './sessionRewrites';
+import type { SessionConversions } from './sessionConversions';
 import type { TierContext } from './tiers';
 import type { Candidate, Paragraph, Tier } from './types';
 
@@ -31,4 +32,6 @@ export interface SessionState {
   engines: readonly LanguageEngine[];
   /** The LLM helper's sentences and rewrites. */
   rewrites: HelperRewrites;
+  /** The "Convert to Hindi" suggestions. */
+  conversions: SessionConversions;
 }

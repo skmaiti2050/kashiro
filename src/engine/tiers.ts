@@ -283,6 +283,10 @@ function layoutTier(c: Candidate): Tier {
   return collapsesSpaces ? 'safe' : 'review';
 }
 
+function isConversion(c: Candidate): boolean {
+  return c.source === 'xlit' || (c.source === 'llm' && c.kind === 'Transliteration');
+}
+
 /**
  * Risk tier for one candidate (spec §5). The base rules come from the paragraph engine's trust policy (baseTier for
  * English, layoutTier otherwise). User overrides (by kind) win over them, but nothing becomes safe if it is LLM output, touches
@@ -297,6 +301,8 @@ function layoutTier(c: Candidate): Tier {
 export function tierOf(c: Candidate, ctx: TierContext): Tier {
   const paraText = ctx.paraText?.get(c.paraId);
   if (isCodeNoiseFlag(c, paraText)) return 'hidden';
+  // A conversion to Hindi rewrites a whole sentence: always asked, whatever the overrides (#42).
+  if (isConversion(c)) return 'review';
   if (isSuggestionOnCommand(c, ctx)) return 'hidden';
   if (isIndentation(c, paraText)) return 'hidden';
   if (lowersAcronym(c)) return 'hidden';
