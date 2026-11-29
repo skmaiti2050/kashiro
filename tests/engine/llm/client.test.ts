@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { LlmClient } from '@/engine/llm/client';
 import { DHIR_MODEL } from '@/engine/llm/models';
 import { rewriteInstructions, sentenceMessage } from '@/engine/llm/prompt';
+import { approxConversionTokens, conversionInstructions } from '@/engine/xlit/conversionPrompt';
 
 const SENTENCE = 'The results was clear to everyone who seen them.'; // 48 chars ≈ 12 tokens
 const KEY = 'k3y-for-this-launch';
@@ -191,5 +192,29 @@ describe('LlmClient.rewrite', () => {
   it('rejects a port that is not 1-65535, and a missing key', () => {
     for (const port of [0, 65536, 1.5, NaN]) expect(() => new LlmClient({ port, apiKey: KEY })).toThrow(/port/);
     expect(() => new LlmClient({ port: 8123, apiKey: '' })).toThrow(/key/);
+  });
+});
+
+describe('LlmClient.convert', () => {
+  const MESSAGE = '<sentence>\nkal hum gaye.\n</sentence>\nkal: कल\nhum: हम\ngaye: गए';
+
+  it("sends the instructions and message with the model's sampling, the seed, one line and max_tokens from the message", async () => {
+    const fetch = fakeFetch(' <sentence>कल हम गए।</sentence>\n');
+    const dhir = new LlmClient({ port: 8123, apiKey: KEY, sampling: DHIR_MODEL.sampling, fetch });
+    expect(await dhir.convert(conversionInstructions(), MESSAGE, live())).toBe('कल हम गए।');
+    const [url, init] = fetch.mock.calls[0];
+    expect(url).toBe('http://127.0.0.1:8123/v1/chat/completions');
+    expect(new Headers(init?.headers).get('Authorization')).toBe(`Bearer ${KEY}`);
+    expect(init?.redirect).toBe('error');
+    const body = JSON.parse(String(init?.body));
+    expect(body.messages).toEqual([
+      { role: 'system', content: conversionInstructions() },
+      { role: 'user', content: MESSAGE },
+    ]);
+    expect(body).toMatchObject({ ...DHIR_MODEL.sampling, seed: 42, stop: ['\n'], max_tokens: approxConversionTokens(MESSAGE) });
+  });
+
+  it('an empty reply is null', async () => {
+    expect(await client(fakeFetch('  ')).convert(conversionInstructions(), MESSAGE, live())).toBeNull();
   });
 });

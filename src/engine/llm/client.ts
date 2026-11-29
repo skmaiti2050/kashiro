@@ -2,6 +2,7 @@ import type { PresetId } from '../presets';
 import type { Variant } from '../types';
 import type { Sampling } from './models';
 import { rewriteInstructions, sentenceMessage, UNCHANGED } from './prompt';
+import { approxConversionTokens } from '../xlit/conversionPrompt';
 
 /** Low temperature: the helper should edit, not invent. */
 const TEMPERATURE = 0.2;
@@ -56,18 +57,37 @@ export class LlmClient {
   async rewrite(text: string, preset: PresetId, variant: Variant, language: string, signal: AbortSignal): Promise<string | null> {
     signal.throwIfAborted();
     if (approxTokens(text) > MAX_SENTENCE_TOKENS) return null;
+    const maxTokens = Math.ceil(OUTPUT_RATIO * approxTokens(text));
+    const reply = await this.ask(rewriteInstructions(preset, variant, language), sentenceMessage(text), maxTokens, signal);
+    if (reply === '' || UNCHANGED_REPLY.test(reply) || reply === text.trim()) return null;
+    return reply;
+  }
+
+  /**
+   * One converted sentence for "Convert to Hindi", or null when the reply is empty. The caller checks it fits the
+   * context and guards the answer. Rejects when `signal` aborts.
+   */
+  async convert(system: string, message: string, signal: AbortSignal): Promise<string | null> {
+    signal.throwIfAborted();
+    // The message holds the sentence and every listed spelling in Devanagari, so it is at least as long as the reply.
+    const reply = await this.ask(system, message, approxConversionTokens(message), signal);
+    return reply === '' ? null : reply;
+  }
+
+  /** One chat request with the shared shape (sampling, seed, one line); the reply's content, cleaned. */
+  private async ask(system: string, message: string, maxTokens: number, signal: AbortSignal): Promise<string> {
     const request: RequestInit = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.apiKey}` },
       body: JSON.stringify({
         messages: [
-          { role: 'system', content: rewriteInstructions(preset, variant, language) },
-          { role: 'user', content: sentenceMessage(text) },
+          { role: 'system', content: system },
+          { role: 'user', content: message },
         ],
         // The model's own sampling when it declares one; else today's single low temperature.
         ...(this.sampling ?? { temperature: TEMPERATURE }),
         seed: SEED,
-        max_tokens: Math.ceil(OUTPUT_RATIO * approxTokens(text)),
+        max_tokens: maxTokens,
         stop: STOP,
       }),
       signal,
@@ -85,9 +105,7 @@ export class LlmClient {
     }
     const content = body.choices?.[0]?.message?.content;
     if (typeof content !== 'string') throw new Error('The writing helper sent a reply without "content". Check that it is llama-server.');
-    const reply = cleanReply(content);
-    if (reply === '' || UNCHANGED_REPLY.test(reply) || reply === text.trim()) return null;
-    return reply;
+    return cleanReply(content);
   }
 
   /**
