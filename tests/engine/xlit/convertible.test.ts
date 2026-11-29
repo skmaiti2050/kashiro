@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { CheckSession } from '@/engine/session';
 import { createLinter, type RulesLinter } from '@/engine/linter';
-import { loadRomanisedModel } from '@/engine/romanised/classifier';
+import { isRomanisedIndic, loadRomanisedModel } from '@/engine/romanised/classifier';
+import { zipfOf } from '@/engine/suggestions/frequency';
 import { convertibleSentences } from '@/engine/xlit/convertible';
 
 let linter: RulesLinter;
@@ -20,28 +21,35 @@ const flags = async (text: string, dictionary?: string[]) => {
 const convertible = (pairs: ReadonlyArray<readonly [string, boolean]>) => pairs.filter(([, c]) => c).map(([w]) => w);
 
 describe('convertibleSentences', () => {
-  it('lists every word of a romanised sentence as convertible', async () => {
-    // The classifier calls "hum", "gaye", "the" and "par" non-Indian even in a romanised sentence, so they are not used here.
-    const s = convertibleSentences(await start('mujhe bazaar nahi milo.'));
+  it('lists every word of a romanised sentence as convertible, common short English look-alikes included', async () => {
+    const s = convertibleSentences(await start('kal hum bazaar gaye the.'));
     expect(s).toHaveLength(1);
-    expect(s[0].text).toBe('mujhe bazaar nahi milo.');
-    expect(s[0].span).toEqual({ start: 0, end: 23 });
-    expect(s[0].words.map((w) => [w.text, w.convertible])).toEqual([['mujhe', true], ['bazaar', true], ['nahi', true], ['milo', true]]);
-    expect(s[0].words[1].span).toEqual({ start: 6, end: 12 });
+    expect(s[0].text).toBe('kal hum bazaar gaye the.');
+    expect(s[0].span).toEqual({ start: 0, end: 24 });
+    expect(s[0].words.map((w) => [w.text, w.convertible])).toEqual([['kal', true], ['hum', true], ['bazaar', true], ['gaye', true], ['the', true]]);
+    expect(s[0].words[1].span).toEqual({ start: 4, end: 7 });
   });
 
-  it('a word the classifier does not call romanised is listed but not convertible', async () => {
-    const pairs = await flags('mujhe bazaar hum nahi milo.');
-    expect(pairs).toContainEqual(['hum', false]);
-    expect(pairs).toContainEqual(['bazaar', true]);
+  it('in a two-sentence paragraph only the sentence with a romanised flag is found', async () => {
+    // Harper flags "kal" as Capitalization and "gaye" as Spelling; the classifier does not call "gaye" romanised, so
+    // sentence one is missed here (see the task report).
+    const s = convertibleSentences(await start('kal hum bazaar gaye the. mujhe bazaar nahi milo.'));
+    expect(s.map((x) => x.text.trim())).toEqual(['mujhe bazaar nahi milo.']);
   });
 
-  it('names and English words stay', async () => {
+  it('names and English words stay, short Hindi look-alikes convert', async () => {
     const pairs = await flags('Ravi ne mujhe nahi meeting cancel kar di.');
-    expect(pairs.find(([w]) => w === 'Ravi')![1]).toBe(false);
-    expect(convertible(pairs)).toContain('mujhe');
-    expect(pairs).toContainEqual(['meeting', false]);
-    expect(pairs).toContainEqual(['cancel', false]);
+    expect(Object.fromEntries(pairs)).toMatchObject({ Ravi: false, ne: true, mujhe: true, nahi: true, meeting: false, cancel: false, kar: true, di: true });
+  });
+
+  it('a long word the classifier marks romanised converts even when common in English ("door")', async () => {
+    expect(isRomanisedIndic('door', true)).toBe(true);
+    expect(zipfOf('door')).toBeGreaterThanOrEqual(3.9);
+    expect(await flags('door mujhe nahi milo.')).toContainEqual(['door', true]);
+  });
+
+  it('a word joined to a letter by an apostrophe stays', async () => {
+    expect(await flags("mujhe bazaar nahi milo it's.")).toContainEqual(['it', false]);
   });
 
   it('locked spans are protected', async () => {

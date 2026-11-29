@@ -1,8 +1,9 @@
 import type { CheckSession } from '../session';
 import type { Span } from '../types';
-import { findRomanisedSentences } from '../otherLanguage';
+import { findForeignSentences, findRomanisedSentences } from '../otherLanguage';
 import { isRomanisedIndic } from '../romanised/classifier';
 import { dictionaryMatcher } from '../dictionaryWords';
+import { zipfOf } from '../suggestions/frequency';
 
 export interface ConversionWord {
   /** Relative to the sentence. */
@@ -26,6 +27,19 @@ const LOWERCASE_LATIN_WORD = /^[a-z]{2,}$/;
 /** A joiner inside a word ("it's", "ghar-wala", "example.com"): the pieces are not judged alone. */
 const JOINER = /['’.,-]/;
 
+/**
+ * Inside a romanised sentence the classifier misses common Hindi words that are also short English words (hum,
+ * kar, di). So a word converts unless it is a well-known English word of at least this length ("meeting").
+ */
+const ENGLISH_WORD_MIN_LENGTH = 4;
+/** Zipf frequency from which a word counts as well-known English. */
+const WELL_KNOWN_ENGLISH_ZIPF = 3.9;
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+
+function isWellKnownEnglish(word: string): boolean {
+  return word.length >= ENGLISH_WORD_MIN_LENGTH && zipfOf(word) >= WELL_KNOWN_ENGLISH_ZIPF;
+}
+
 const overlaps = (a: Span, b: Span) => a.start < b.end && b.start < a.end;
 
 /**
@@ -39,7 +53,12 @@ export function convertibleSentences(session: CheckSession): ConversionSentence[
   const inDictionary = dictionaryMatcher(session.dictionaryWords());
   const edits = session.acceptedEdits();
   const out: ConversionSentence[] = [];
-  for (const [paraId, spans] of findRomanisedSentences(session.candidates(), paraText)) {
+  const candidates = session.candidates();
+  const romanised = findRomanisedSentences(candidates, paraText);
+  // A sentence mostly spell-flagged is foreign too ("kal hum bazaar gaye the."): Harper knows hum and the.
+  const foreign = findForeignSentences(candidates, paraText);
+  for (const paraId of new Set([...romanised.keys(), ...foreign.keys()])) {
+    const spans = uniqueSpans([...(romanised.get(paraId) ?? []), ...(foreign.get(paraId) ?? [])]);
     const text = paraText.get(paraId) ?? '';
     const locked = session.lockedSpans(paraId);
     for (const span of spans) {
@@ -61,7 +80,7 @@ function wordsIn(sentence: string, offset: number, locked: Span[], inDictionary:
       !isJoinedToLetter(sentence, span) &&
       !locked.some((l) => overlaps(l, inParagraph)) &&
       !inDictionary(m[0]) &&
-      isRomanisedIndic(m[0], true);
+      (isRomanisedIndic(m[0], true) || !isWellKnownEnglish(m[0]));
     return { span, text: m[0], convertible };
   });
 }
@@ -70,6 +89,10 @@ function wordsIn(sentence: string, offset: number, locked: Span[], inDictionary:
 function isJoinedToLetter(sentence: string, span: Span): boolean {
   const before = sentence[span.start - 2] ?? '';
   const after = sentence[span.end + 1] ?? '';
-  const wordChar = /[\p{L}\p{N}]/u;
-  return (JOINER.test(sentence[span.start - 1] ?? '') && wordChar.test(before)) || (JOINER.test(sentence[span.end] ?? '') && wordChar.test(after));
+  return (JOINER.test(sentence[span.start - 1] ?? '') && WORD_CHAR.test(before)) || (JOINER.test(sentence[span.end] ?? '') && WORD_CHAR.test(after));
+}
+
+function uniqueSpans(spans: Span[]): Span[] {
+  const seen = new Set<string>();
+  return spans.filter((s) => !seen.has(`${s.start}:${s.end}`) && seen.add(`${s.start}:${s.end}`)).sort((a, b) => a.start - b.start);
 }
