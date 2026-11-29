@@ -81,6 +81,26 @@ describe('locked text', () => {
     expect(conversions(s)).toHaveLength(0);
   });
 
+  it.each([
+    ['500 → 1500', 'कल Ravi ने 1500 रुपये दिए।'],
+    ['500 → 5000', 'कल Ravi ने 5000 रुपये दिए।'],
+    ['Ravi → Ravina', 'कल Ravina ने 500 रुपये दिए।'],
+  ])("refuses a locked text changed inside a longer word (%s)", async (_, converted) => {
+    const s = await start(NAMED);
+    expect(s.addConversion(0, NAMED_SPAN, converted, 'llm', NAMED)).toBe('unsafe');
+  });
+
+  it('accepts an unchanged locked number next to Devanagari punctuation', async () => {
+    const s = await start(NAMED);
+    expect(s.addConversion(0, NAMED_SPAN, 'कल Ravi ने रुपये दिए 500।', 'llm', NAMED)).toBe('added');
+  });
+
+  it('refuses a sentence span that cuts through a locked text', async () => {
+    const s = await start(NAMED);
+    const end = NAMED.indexOf('500') + 1;
+    expect(s.addConversion(0, { start: 0, end }, 'कल Ravi ने 5', 'xlit', NAMED.slice(0, end))).toBe('unsafe');
+  });
+
   it('adds one that keeps them byte-identical and in order', async () => {
     const s = await start(NAMED);
     expect(s.addConversion(0, NAMED_SPAN, 'कल Ravi ने 500 रुपये दिए।', 'xlit', NAMED)).toBe('added');
@@ -94,7 +114,9 @@ describe('applyConversions', () => {
     s.addConversion(0, SECOND_SPAN, SECOND_HINDI, 'xlit', SECOND);
     const ids = conversions(s).map((c) => c.id);
     // Never pre-ticked: each is a single decision, or a batch with every member unticked.
-    for (const d of allDecisions(s).filter((x) => x.candidateIds.some((id) => ids.includes(id)))) {
+    const decisions = allDecisions(s).filter((x) => x.candidateIds.some((id) => ids.includes(id)));
+    expect(decisions.length).toBeGreaterThan(0);
+    for (const d of decisions) {
       expect(d.kind === 'single' || ids.every((id) => !d.candidateIds.includes(id) || d.startUnticked?.includes(id))).toBe(true);
     }
     const batch = s.applyConversions(ids);

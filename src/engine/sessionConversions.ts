@@ -132,9 +132,22 @@ function keepsLockedText(text: string, span: Span, locked: readonly Span[], conv
   let from = 0;
   for (const l of inside) {
     if (l.start < span.start || l.end > span.end) return false;
-    const at = converted.indexOf(text.slice(l.start, l.end), from);
+    const at = indexOfWhole(converted, text.slice(l.start, l.end), from);
     if (at < 0) return false;
     from = at + (l.end - l.start);
   }
   return true;
+}
+
+/** A letter, mark or digit: "5" in "1500", "न" in "Ravina". */
+const WORD_CHARACTER = /[\p{L}\p{M}\p{N}]/u;
+
+/** Where `token` first appears in `text` from `from` as a whole token ("500" in "500।", never in "1500"), or -1. */
+function indexOfWhole(text: string, token: string, from: number): number {
+  for (let at = text.indexOf(token, from); at >= 0; at = text.indexOf(token, at + 1)) {
+    const before = text[at - 1] ?? '';
+    const after = text[at + token.length] ?? '';
+    if (!WORD_CHARACTER.test(before) && !WORD_CHARACTER.test(after)) return at;
+  }
+  return -1;
 }
