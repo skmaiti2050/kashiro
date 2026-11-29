@@ -7,6 +7,7 @@ import { variantForLocale } from '@/engine/localeVariant';
 import type { SaveMode } from '@/formats/types';
 import { resolveUiLanguage, type UiLanguageSetting } from '../i18n/locale';
 import { DEFAULT_READING, resolveReading, type ReadingSettings } from './readingSettings';
+import { DHIR_MODEL, knownModel } from '@/engine/llm/models';
 import { resolveHelperSpeed, type HelperSpeed } from './helperSpeed';
 
 /** Everything the app remembers between runs (stored by platform/settings.ts). */
@@ -52,10 +53,10 @@ export interface Settings {
   /** Saved reviews are deleted this many days after their last change; 0 keeps none. */
   sessionRetentionDays: number;
   /**
-   * "Use AI to choose Hindi spellings": Convert to Hindi asks the writing helper only when this is on. On by default:
-   * in the #42 Task 9 measurement (Dhīr, 25 sentences) the helper's per-word accuracy was 81.1% against 76.5% plain.
+   * "Use AI to choose Hindi spellings": Convert to Hindi asks the writing helper only when this is on. null (the
+   * default) follows the measured model, see aiHindiSpellingsOn; true or false is the user's own choice and wins.
    */
-  aiHindiSpellings: boolean;
+  aiHindiSpellings: boolean | null;
 }
 
 export const DEFAULT_RETENTION_DAYS = 30;
@@ -93,7 +94,7 @@ export function defaultSettings(locale: string): Settings {
     uiLanguage: 'system',
     keepPastedText: false,
     sessionRetentionDays: DEFAULT_RETENTION_DAYS,
-    aiHindiSpellings: true,
+    aiHindiSpellings: null,
   };
 }
 
@@ -174,7 +175,7 @@ export function withSavedSettings(defaults: Settings, saved: Partial<Settings> |
     uiLanguage: resolveUiLanguage(saved.uiLanguage ?? defaults.uiLanguage),
     keepPastedText: saved.keepPastedText === true,
     sessionRetentionDays: resolveRetention(saved.sessionRetentionDays ?? defaults.sessionRetentionDays),
-    aiHindiSpellings: saved.aiHindiSpellings !== false,
+    aiHindiSpellings: typeof saved.aiHindiSpellings === 'boolean' ? saved.aiHindiSpellings : null,
   };
 }
 
@@ -185,4 +186,14 @@ export function withSavedSettings(defaults: Settings, saved: Partial<Settings> |
 export function modulesFor(settings: Settings, preset: PresetId = settings.preset): ModuleSwitches {
   const modules = settings.modulesByPreset[preset] ?? settings.modules;
   return { ...modules, aiRewrites: modules.aiRewrites && settings.modelPath !== null };
+}
+
+/**
+ * Whether "Use AI to choose Hindi spellings" is on. Unset, it follows the measured model (spec decision 3): on for
+ * Dhīr only, where the #42 Task 9 measurement (25 sentences) gave 81.1% per-word accuracy against 76.5% plain; off
+ * for Qwen (not measured yet), an unknown file or no model.
+ */
+export function aiHindiSpellingsOn(settings: Settings): boolean {
+  if (settings.aiHindiSpellings !== null) return settings.aiHindiSpellings;
+  return settings.modelSha256 !== null && knownModel(settings.modelSha256) === DHIR_MODEL;
 }

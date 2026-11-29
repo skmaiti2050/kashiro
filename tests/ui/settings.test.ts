@@ -6,7 +6,8 @@ import { createLinter } from '@/engine/linter';
 import { createTranslator } from '@/ui/i18n/translator';
 import type { UiLocale } from '@/ui/i18n/catalogues';
 import { DEFAULT_READING } from '@/ui/state/readingSettings';
-import { defaultSettings, markDeliberateFallback, modulesFor, variantForLocale, withSavedSettings, type Settings } from '@/ui/state/settings';
+import { DEFAULT_MODEL, DHIR_MODEL } from '@/engine/llm/models';
+import { aiHindiSpellingsOn, defaultSettings, markDeliberateFallback, modulesFor, variantForLocale, withSavedSettings, type Settings } from '@/ui/state/settings';
 
 describe('variantForLocale', () => {
   it.each([
@@ -45,15 +46,21 @@ describe('defaultSettings', () => {
       uiLanguage: 'system',
       keepPastedText: false,
       sessionRetentionDays: 30,
-      aiHindiSpellings: true,
+      aiHindiSpellings: null,
     });
   });
 
-  it('"Use AI to choose Hindi spellings" is on unless saved as false', () => {
+  it('"Use AI to choose Hindi spellings" follows the model (on for Dhīr only) unless saved as true or false', () => {
     const defaults = defaultSettings('en-IN');
-    expect(withSavedSettings(defaults, { aiHindiSpellings: false }).aiHindiSpellings).toBe(false);
-    expect(withSavedSettings(defaults, { aiHindiSpellings: 'no' as never }).aiHindiSpellings).toBe(true);
-    expect(withSavedSettings(defaults, {}).aiHindiSpellings).toBe(true);
+    const dhir = { modelPath: 'C:/m/dhir.gguf', modelSha256: DHIR_MODEL.sha256 };
+    const qwen = { modelPath: 'C:/m/qwen.gguf', modelSha256: DEFAULT_MODEL.sha256 };
+    expect(aiHindiSpellingsOn(withSavedSettings(defaults, dhir))).toBe(true);
+    expect(aiHindiSpellingsOn(withSavedSettings(defaults, qwen))).toBe(false);
+    expect(aiHindiSpellingsOn(withSavedSettings(defaults, { modelPath: 'C:/m/other.gguf', modelSha256: 'a'.repeat(64) }))).toBe(false);
+    expect(aiHindiSpellingsOn(withSavedSettings(defaults, {}))).toBe(false);
+    expect(aiHindiSpellingsOn(withSavedSettings(defaults, { ...dhir, aiHindiSpellings: false }))).toBe(false);
+    expect(aiHindiSpellingsOn(withSavedSettings(defaults, { ...qwen, aiHindiSpellings: true }))).toBe(true);
+    expect(withSavedSettings(defaults, { aiHindiSpellings: 'no' as never }).aiHindiSpellings).toBeNull();
   });
 
   it('saved reviews: retention is a whole number of days, 0 or more; anything else means the 30-day default', () => {

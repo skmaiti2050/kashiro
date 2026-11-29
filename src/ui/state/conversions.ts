@@ -8,7 +8,7 @@ import type { MessageKey } from '../i18n/catalogues';
 import { msg, type Message } from '../i18n/message';
 import { explain } from './errors';
 import { helper as startedHelper, type HelperHost } from './helperActions';
-import { modulesFor } from './settings';
+import { aiHindiSpellingsOn, modulesFor } from './settings';
 
 export type Transliterate = (word: string) => Promise<SpellingCandidate[]>;
 
@@ -160,7 +160,7 @@ export class Conversions {
    */
   private async helperIfOn(): Promise<Pick<LlmClient, 'convert'> | null> {
     const { settings } = this.host.state();
-    if (!settings.aiHindiSpellings || !modulesFor(settings).aiRewrites) return null;
+    if (!aiHindiSpellingsOn(settings) || !modulesFor(settings).aiRewrites) return null;
     const client = await startedHelper(this.host);
     return client?.convert ? (client as Pick<LlmClient, 'convert'>) : null;
   }

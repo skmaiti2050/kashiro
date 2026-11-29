@@ -5,7 +5,7 @@ import { useT } from './i18n/useT';
 import { ModelFile } from './ModelFile';
 import { capabilities } from './platform/capabilities';
 import type { HelperBackend } from './state/optionalModules';
-import { modulesFor, type Settings } from './state/settings';
+import { aiHindiSpellingsOn, modulesFor, type Settings } from './state/settings';
 import type { SessionController } from './state/sessionController';
 import { PRESET_KEYS } from './Toolbar';
 
@@ -95,7 +95,7 @@ export function ModulesSettings({ controller, settings, checkingModel, helperBac
           <input
             type="checkbox"
             role="switch"
-            checked={settings.aiHindiSpellings}
+            checked={aiHindiSpellingsOn(settings)}
             disabled={!modulesFor(settings).aiRewrites}
             onChange={(e) => controller.changeSettings({ aiHindiSpellings: e.target.checked })}
           />

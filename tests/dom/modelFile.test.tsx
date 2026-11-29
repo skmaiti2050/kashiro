@@ -40,14 +40,20 @@ describe('the model file picker', () => {
     expect((screen.getByRole('switch', { name: /AI rewrites/ }) as HTMLInputElement).disabled).toBe(false);
   });
 
-  it('"Use AI to choose Hindi spellings" is on by default and locked while AI rewrites are off', () => {
-    openModelFile({ modelPath: 'C:/models/Qwen3.5-4B-IQ4_NL.gguf', modelSha256: QWEN, modules: { ...DEFAULT_MODULES, aiRewrites: false } });
+  it('"Use AI to choose Hindi spellings" is on by default for Dhīr and locked while AI rewrites are off', () => {
+    openModelFile({ modelPath: '/models/dhir.gguf', modelSha256: DHIR_MODEL.sha256, modules: { ...DEFAULT_MODULES, aiRewrites: false } });
     const off = screen.getByRole('switch', { name: /Use AI to choose Hindi spellings/ }) as HTMLInputElement;
     expect(off.disabled).toBe(true);
     act(() => screen.getByRole('switch', { name: /AI rewrites/ }).click());
     const on = screen.getByRole('switch', { name: /Use AI to choose Hindi spellings/ }) as HTMLInputElement;
     expect(on.disabled).toBe(false);
     expect(on.checked).toBe(true);
+  });
+
+  it('"Use AI to choose Hindi spellings" is off by default for Qwen, which is not measured yet', () => {
+    openModelFile({ modelPath: 'C:/models/Qwen3.5-4B-IQ4_NL.gguf', modelSha256: QWEN });
+    const box = screen.getByRole('switch', { name: /Use AI to choose Hindi spellings/ }) as HTMLInputElement;
+    expect(box.checked).toBe(false);
   });
 
   it("Dhir's file says Kashiro can't run it yet, as a warning, with no licence line", () => {
