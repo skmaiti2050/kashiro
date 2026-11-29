@@ -20,9 +20,12 @@ export interface ConversionHost extends HelperHost {
   applyConversions(candidateIds: string[]): void;
   /** Loads the IndicXlit model on first use; null where the platform has none (no action shows). */
   loadTransliterator: (() => Promise<Transliterate>) | null;
-  /** This build's message for a model that cannot load (reinstall on the desktop, reload on the web). */
-  loadFailed: MessageKey;
+  /** This build's next step when the model cannot load (reinstall on the desktop, reload on the web). */
+  loadFailedNext: MessageKey;
 }
+
+/** A failure of the conversion model (its Worker stopped), told apart from the helper's. */
+class ModelStopped extends Error {}
 
 /** The conversions waiting for review, in document order. */
 export function pendingConversions(session: CheckSession): Candidate[] {
@@ -36,18 +39,29 @@ export function pendingConversions(session: CheckSession): Candidate[] {
  * "Convert to Hindi" (#42) in the background: one run at a time, progress, Cancel, and its end announced. Each
  * romanised sentence is offered converted as a review suggestion; nothing is applied without "Accept all
  * conversions" or a card's Accept. The helper picks spellings only when AI rewrites are on and the chosen model
- * runs. A run whose session is replaced (another document, a re-check) stops quietly: its offers would land on the old session.
+ * runs. A run whose session is replaced stops (its offers would land on the old session): quietly for another
+ * document, with convert.stopped for a re-check.
  */
 export class Conversions {
   private active: { abort: AbortController; quiet: boolean } | null = null;
   private working: Promise<void> = Promise.resolve();
+  /** convertibleSentences runs the classifier on every word: counted once per session and revision, not per render. */
+  private convertible: { session: CheckSession; revision: number; count: number } | null = null;
 
   constructor(private readonly host: ConversionHost) {}
 
   /** The open document has a romanised sentence to convert. Never loads the conversion model. */
   available(): boolean {
-    const session = this.host.state().session;
-    return !!session && this.host.loadTransliterator !== null && convertibleSentences(session).length > 0;
+    return this.host.loadTransliterator !== null && this.convertibleCount() > 0;
+  }
+
+  private convertibleCount(): number {
+    const { session, revision } = this.host.state();
+    if (!session) return 0;
+    if (this.convertible?.session !== session || this.convertible.revision !== revision) {
+      this.convertible = { session, revision, count: convertibleSentences(session).length };
+    }
+    return this.convertible.count;
   }
 
   /** "Convert to Hindi" over the whole document. */
@@ -56,7 +70,7 @@ export class Conversions {
     if (!session || this.active || !this.available()) return;
     const run = { abort: new AbortController(), quiet: false };
     this.active = run;
-    this.host.set({ conversion: { done: 0, total: convertibleSentences(session).length } });
+    this.host.set({ conversion: { done: 0, total: this.convertibleCount() } });
     this.working = this.work(session, run);
   }
 
@@ -65,14 +79,20 @@ export class Conversions {
     this.active?.abort.abort();
   }
 
-  /** Another document, a re-check or a resumed review: the run stops and nothing more is said. */
-  reset(): void {
+  /** A re-check replaced the session: a run going stops, and the user is told to run it again. */
+  sessionReplaced(): void {
+    if (this.reset()) this.host.announce(msg('convert.stopped'));
+  }
+
+  /** Another document or a resumed review: the run stops and nothing more is said. True when one was going. */
+  reset(): boolean {
     const run = this.active;
-    if (!run) return;
+    if (!run) return false;
     run.quiet = true;
     run.abort.abort();
     this.active = null;
     this.host.set({ conversion: null });
+    return true;
   }
 
   /** "Accept all conversions": every pending conversion, in one undo step. */
@@ -93,15 +113,19 @@ export class Conversions {
 
   private async work(session: CheckSession, run: { abort: AbortController; quiet: boolean }): Promise<void> {
     const { signal } = run.abort;
-    let helper: Pick<LlmClient, 'convert'> | null = null;
+    let helper: Pick<LlmClient, 'convert'> | null;
     try {
-      let transliterate: Transliterate;
+      let model: Transliterate;
       try {
-        transliterate = await this.host.loadTransliterator!();
-      } catch {
-        if (!run.quiet) this.host.set({ error: msg(this.host.loadFailed) });
+        model = await this.host.loadTransliterator!();
+      } catch (e) {
+        if (!run.quiet) this.host.set({ error: this.modelError(e) });
         return;
       }
+      const transliterate: Transliterate = (word) =>
+        model(word).catch((e: unknown) => {
+          throw new ModelStopped(e instanceof Error ? e.message : String(e), { cause: e });
+        });
       try {
         helper = await this.helperIfOn();
       } catch (e) {
@@ -114,14 +138,20 @@ export class Conversions {
       if (!run.quiet) this.host.announce(msg('convert.done', { count: result.added }));
     } catch (e) {
       if (signal.aborted || run.quiet) return;
-      // The helper failed to answer; without one, the model's Worker stopped.
-      this.host.set({ error: helper ? explain(msg('error.helper'), e, msg('error.helperNext')) : msg(this.host.loadFailed) });
+      this.host.set({ error: e instanceof ModelStopped ? this.modelError(e) : explain(msg('error.helper'), e, msg('error.helperNext')) });
     } finally {
       if (this.active === run) {
         this.active = null;
         this.host.set({ conversion: null });
       }
     }
+  }
+
+  /** "The Hindi conversion model could not load: <the innermost reason>. <this build's next step>" */
+  private modelError(e: unknown): Message {
+    let cause = e;
+    while (cause instanceof Error && cause.cause !== undefined) cause = cause.cause;
+    return explain(msg('convert.modelError'), cause, msg(this.host.loadFailedNext));
   }
 
   /** The started helper when AI rewrites are on and the chosen model runs (helperActions), else null: a plain conversion. */

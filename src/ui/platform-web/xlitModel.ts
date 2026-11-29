@@ -12,8 +12,8 @@ async function fetchXlitFile(name: string): Promise<Uint8Array> {
   return new Uint8Array(await response.arrayBuffer());
 }
 
-/** What the site says when the model cannot load: a reload fetches its files again. */
-export const xlitLoadFailed: typeof desktop.xlitLoadFailed = 'convert.modelErrorWeb';
+/** The next step when the model cannot load: a reload fetches its files again. */
+export const xlitLoadFailedNext: typeof desktop.xlitLoadFailedNext = 'convert.modelErrorNextWeb';
 
 let loading: Promise<XlitModel> | undefined;
 

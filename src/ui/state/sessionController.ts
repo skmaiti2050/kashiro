@@ -78,8 +78,8 @@ export interface ControllerDeps {
   onStorageLost?: (listener: () => void) => void;
   /** The IndicXlit model ("Convert to Hindi"), loaded on first use; without it the action never shows. */
   loadXlitModel?: () => Promise<XlitModel>;
-  /** This build's message for a model that cannot load (platform xlitModel.ts). Default convert.modelError. */
-  xlitLoadFailed?: MessageKey;
+  /** This build's next step when the model cannot load (platform xlitModel.ts). Default convert.modelErrorNext. */
+  xlitLoadFailedNext?: MessageKey;
 }
 
 /** Thrown at a check's pause when a newer check has started: the old one stops there, its result unused. */
@@ -287,7 +287,7 @@ export class SessionController {
             return (word) => transliterateWord(model, word);
           }
         : null,
-      loadFailed: deps.xlitLoadFailed ?? 'convert.modelError',
+      loadFailedNext: deps.xlitLoadFailedNext ?? 'convert.modelErrorNext',
     });
     // Title-case entries saved before Task F29 are lowercased once, and saved ("Cutover" → "cutover").
     const dictionary = withTitleCaseLowered(deps.settings.dictionary);
@@ -474,9 +474,11 @@ export class SessionController {
         applyLost = decisions.some((d) => d.status === 'applied' && this.appliedWhileChecking.has(d.candidateId) && !unchanged.has(d.paraId));
         // AI answers after the rule decisions: a rewrite was made for its sentence with the accepted fixes in it.
         const carried = carryDecisions(decisions, session, unchanged, copies);
-        this.tally.remap(new Map([...carried, ...this.ai.sessionReplaced(before, session, unchanged)]));
+        // Conversions last: one is kept only while its sentence reads as it did, rule fixes included.
+        const conversions = session.carryConversionsFrom(before, unchanged);
+        this.tally.remap(new Map([...carried, ...this.ai.sessionReplaced(before, session, unchanged), ...conversions]));
         // A conversion run offers into the session it started on, which is now gone.
-        this.conversions.reset();
+        this.conversions.sessionReplaced();
         // An applied AI rewrite that could not be placed again went back to the original sentence (#39).
         rewriteDropped = session.droppedAppliedRewrites().length > 0;
       }

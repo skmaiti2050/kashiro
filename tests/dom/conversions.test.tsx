@@ -13,7 +13,7 @@ vi.mock('@/ui/platform/files', async () => (await import('./platformMocks')).pla
 vi.mock('@/ui/platform/linter', async () => (await import('./platformMocks')).platformLinter);
 vi.mock('@/ui/platform/settings', async () => (await import('./platformMocks')).platformSettings);
 
-const SPELLINGS: Record<string, string> = { kal: 'कल', hum: 'हम', bazaar: 'बाज़ार', gaye: 'गए', the: 'थे' };
+const SPELLINGS: Record<string, string> = { kal: 'कल', hum: 'हम', bazaar: 'बाज़ार', gaye: 'गए', the: 'थे', mujhe: 'मुझे', nahi: 'नहीं', milo: 'मिलो' };
 vi.mock('@/engine/xlit/transliterate', async (original) => ({
   ...(await original<typeof import('@/engine/xlit/transliterate')>()),
   transliterateWord: async (_model: XlitModel, word: string) => (SPELLINGS[word] ? [{ text: SPELLINGS[word], score: 0 }] : []),
@@ -50,10 +50,21 @@ describe('Convert to Hindi in the review panel', () => {
     await openAndWait(controller, () => controller.openText('kal hum bazaar gaye the.'));
     fireEvent.click(convertButton()!);
     await act(() => controller.conversions.settled());
-    await waitFor(() => expect(document.querySelector('.app-header')!.textContent).toContain('1 sentences ready to review in Hindi'));
+    await waitFor(() => expect(document.querySelector('.app-header')!.textContent).toContain('1 sentence ready to review in Hindi'));
     fireEvent.click(within(reviewPanel()).getByRole('button', { name: 'Accept all conversions' }));
     const session = controller.getState().session!;
     expect(session.outputText(session.paragraphs()[0].id)).toBe('कल हम बाज़ार गए थे।');
     expect(within(reviewPanel()).queryByRole('button', { name: 'Accept all conversions' })).toBeNull();
+  });
+});
+
+describe('the end of a run', () => {
+  it('counts two sentences in the plural', async () => {
+    const { controller } = makeController();
+    renderShell(controller);
+    await openAndWait(controller, () => controller.openText('kal hum bazaar gaye the. mujhe bazaar nahi milo.'));
+    fireEvent.click(convertButton()!);
+    await act(() => controller.conversions.settled());
+    await waitFor(() => expect(document.querySelector('.app-header')!.textContent).toContain('2 sentences ready to review in Hindi'));
   });
 });

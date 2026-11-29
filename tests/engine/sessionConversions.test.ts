@@ -149,3 +149,32 @@ describe('the words in Indian languages card', () => {
     expect(cardWords(s)).not.toContain('mujhe');
   });
 });
+
+describe('carryConversionsFrom', () => {
+  const startParas = (texts: string[]) =>
+    CheckSession.start(
+      texts.map((text, id) => ({ id, text })),
+      { preset: 'business', variant: 'American', fallbackVariant: 'American', language: 'plaintext', dictionary: [] },
+      { linter },
+    );
+
+  it('carries pending conversions on unchanged paragraphs, with their source', async () => {
+    const before = await startParas([FIRST, 'We was late.']);
+    before.addConversion(0, FIRST_SPAN, FIRST_HINDI, 'llm', FIRST);
+    const after = await startParas([FIRST, 'We were late.']);
+    const carried = after.carryConversionsFrom(before, new Map([[0, 0]]));
+    expect(carried).toEqual(new Map([['xlit:0:0-24', 'xlit:0:0-24']]));
+    expect(conversions(after).map((c) => [c.replacements[0], c.source])).toEqual([[FIRST_HINDI, 'llm']]);
+    expect(statusOf(after, 'xlit:0:0-24')).toBe('pending');
+  });
+
+  it('drops conversions on changed paragraphs and decided ones', async () => {
+    const before = await startParas([FIRST, SECOND]);
+    before.addConversion(0, FIRST_SPAN, FIRST_HINDI, 'xlit', FIRST);
+    before.addConversion(1, { start: 0, end: SECOND.length }, SECOND_HINDI, 'xlit', SECOND);
+    before.reject('xlit:0:0-24');
+    const after = await startParas([FIRST, 'mujhe bazaar nahi mila.']);
+    expect(after.carryConversionsFrom(before, new Map([[0, 0]]))).toEqual(new Map());
+    expect(conversions(after)).toEqual([]);
+  });
+});

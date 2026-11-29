@@ -11,6 +11,8 @@ const ROOT = resolve(__dirname, '../..');
 
 vi.mock('@tauri-apps/api/path', () => ({ resolveResource: async (path: string) => join(ROOT, 'resources', path) }));
 vi.mock('@tauri-apps/plugin-fs', () => ({ readFile: (path: string) => readFile(path) }));
+/** The Workers the app's loader started, newest last. */
+const started = vi.hoisted(() => [] as Array<{ onerror: ((event: unknown) => void) | null }>);
 vi.mock('@/ui/xlit/appXlitWorker', async () => {
   const { serveXlit } = await import('@/ui/xlit/serveXlit');
   const handle = serveXlit();
@@ -18,12 +20,13 @@ vi.mock('@/ui/xlit/appXlitWorker', async () => {
     appXlitWorker: () => {
       const worker = {
         onmessage: null as ((event: { data: unknown }) => void) | null,
-        onerror: null,
+        onerror: null as ((event: unknown) => void) | null,
         terminate() {},
         postMessage(message: never) {
           void handle(message).then((reply) => worker.onmessage?.({ data: reply }));
         },
       };
+      started.push(worker);
       return worker;
     },
   };
@@ -85,12 +88,25 @@ describe('a Worker that stops', () => {
     return worker;
   }
 
-  it('rejects every later call at once, and says it stopped', async () => {
+  it('rejects the waiting call and every later one at once, and says it stopped', async () => {
     const worker = silentAfterLoad();
     const stopped = vi.fn();
     const model = await createWorkerXlitModel(committed, () => worker, stopped);
+    const waiting = model.encode([1, 2]);
     worker.onerror?.(new Event('error'));
+    await expect(waiting).rejects.toThrow('The Hindi conversion model stopped');
     await expect(model.encode([1, 2])).rejects.toThrow('The Hindi conversion model stopped');
     expect(stopped).toHaveBeenCalledOnce();
+  });
+});
+
+describe('the app’s loader after its Worker stops', () => {
+  it('starts a fresh Worker on the next load', async () => {
+    const first = await loadXlitModel();
+    const count = started.length;
+    started.at(-1)!.onerror?.(new Event('error'));
+    const second = await loadXlitModel();
+    expect(second).not.toBe(first);
+    expect(started.length).toBe(count + 1);
   });
 });

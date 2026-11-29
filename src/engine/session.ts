@@ -114,6 +114,7 @@ export class CheckSession {
       sentenceWithEdits(this.s.paras.get(paraId)!.text, span, this.acceptedEdits().filter((e) => e.paraId === paraId));
     const conversions = new SessionConversions({
       paragraph: (paraId) => this.s.paras.get(paraId),
+      candidate: (id) => this.s.cands.get(id),
       sentenceNow,
       status: (id) => this.s.ledger.status.get(id),
       lockedSpans: (paraId) => this.s.ctx.locked.get(paraId) ?? [],
@@ -441,6 +442,11 @@ export class CheckSession {
   /** "Accept all conversions", one undo step. Returns the batch id. */
   applyConversions(candidateIds: string[]): string {
     return this.s.conversions.applyAll(candidateIds);
+  }
+
+  /** After a re-check: the pending conversions on unchanged paragraphs come back (see SessionConversions.carryFrom). Old id → new id. */
+  carryConversionsFrom(before: CheckSession, unchanged: Map<number, number>): Map<string, string> {
+    return this.s.conversions.carryFrom(before.s.conversions, unchanged);
   }
 
   /** After a re-check: the AI answers on unchanged paragraphs come back (see HelperRewrites.carryFrom). Old id → new id. */

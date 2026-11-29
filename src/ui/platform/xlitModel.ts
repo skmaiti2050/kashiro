@@ -8,8 +8,8 @@ import { createWorkerXlitModel } from '../xlit/workerXlitModel';
 /** Where tauri.conf.json's bundle.resources puts resources/xlit; the capability lets the app read these files. */
 const XLIT_RESOURCE_DIR = 'xlit/';
 
-/** What the app says when the model cannot load: its files ship with the app. */
-export const xlitLoadFailed: MessageKey = 'convert.modelError';
+/** The next step when the model cannot load: its files ship with the app. */
+export const xlitLoadFailedNext: MessageKey = 'convert.modelErrorNext';
 
 let loading: Promise<XlitModel> | undefined;
 

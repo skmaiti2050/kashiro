@@ -10,6 +10,7 @@ export const CONVERSION_OUT_OF_DATE = 'the sentence changed after the conversion
 /** What the conversions need from their CheckSession. */
 export interface ConversionHost {
   paragraph(paraId: number): Paragraph | undefined;
+  candidate(id: string): Candidate | undefined;
   /** The sentence at `span` as it reads now (accepted edits applied), or null when an edit crosses its edge. */
   sentenceNow(paraId: number, span: Span): string | null;
   status(id: string): Status | undefined;
@@ -29,8 +30,8 @@ export interface ConversionHost {
 
 /**
  * "Convert to Hindi" in a CheckSession: one review suggestion per sentence replacing it whole, "Accept all
- * conversions" as one undo step, and withdrawing a pending one once its sentence changes. A re-check starts a new
- * session and drops pending conversions (no carry): the writer runs "Convert to Hindi" again.
+ * conversions" as one undo step, and withdrawing a pending one once its sentence changes. A re-check carries the
+ * pending conversions of unchanged paragraphs (carryFrom); the rest are dropped.
  */
 export class SessionConversions {
   /** Conversions made: id → the sentence text they convert. */
@@ -88,6 +89,25 @@ export class SessionConversions {
       if (this.host.status(id) === 'applied') this.host.joinBatch(id, batchId);
     }
     return batchId;
+  }
+
+  /**
+   * After a re-check (`before` is the previous check of the same document, `unchanged` maps its paragraph ids to
+   * this check's): each pending conversion on an unchanged paragraph is added again, through add's checks, so one
+   * whose sentence now reads differently or would change locked text is dropped. Decided ones are not carried.
+   * Returns old candidate id → new id.
+   */
+  carryFrom(before: SessionConversions, unchanged: Map<number, number>): Map<string, string> {
+    const carried = new Map<string, string>();
+    for (const [oldId, sent] of before.made) {
+      if (before.host.status(oldId) !== 'pending') continue;
+      const [oldPara, span] = parseConversionId(oldId);
+      const paraId = unchanged.get(oldPara);
+      if (paraId === undefined) continue;
+      const old = before.host.candidate(oldId)!;
+      if (this.add(paraId, span, old.replacements[0], old.source === 'llm' ? 'llm' : 'xlit', sent) === 'added') carried.set(oldId, conversionId(paraId, span));
+    }
+    return carried;
   }
 
   /** paraId → the sentences with a pending conversion. */

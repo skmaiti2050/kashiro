@@ -21,10 +21,31 @@ const SPELLINGS: Record<string, string[]> = {
   milo: ['मिलो'],
 };
 
+/** While set, each spelling waits for it: a run can be caught half-way. */
+let gate: Promise<void> | null = null;
+/** While set, the model fails the next spelling, like a Worker that stopped. */
+let modelFailure: Error | null = null;
+
 vi.mock('@/engine/xlit/transliterate', async (original) => ({
   ...(await original<typeof import('@/engine/xlit/transliterate')>()),
-  transliterateWord: async (_model: XlitModel, word: string) => (SPELLINGS[word] ?? []).map((text, i) => ({ text, score: -i })),
+  transliterateWord: async (_model: XlitModel, word: string) => {
+    if (gate) await gate;
+    if (modelFailure) throw modelFailure;
+    return (SPELLINGS[word] ?? []).map((text, i) => ({ text, score: -i }));
+  },
 }));
+
+const convertibleCalls = vi.hoisted(() => ({ count: 0 }));
+vi.mock('@/engine/xlit/convertible', async (original) => {
+  const real = await original<typeof import('@/engine/xlit/convertible')>();
+  return {
+    ...real,
+    convertibleSentences: (...args: Parameters<typeof real.convertibleSentences>) => {
+      convertibleCalls.count++;
+      return real.convertibleSentences(...args);
+    },
+  };
+});
 
 let linter: RulesLinter;
 beforeAll(async () => {
@@ -49,7 +70,7 @@ function makeController(settings: Partial<Settings> = {}, over: Partial<Controll
     createLinter: async () => linter,
     saveSettings: async () => {},
     loadXlitModel,
-    xlitLoadFailed: 'convert.modelError',
+    xlitLoadFailedNext: 'convert.modelErrorNext',
     startHelper,
     ...over,
     settings: { ...defaultSettings('en-US'), preset: 'business', ...settings },
@@ -124,12 +145,41 @@ describe('Convert to Hindi', () => {
   });
 
   it('a model that fails to load shows the build’s message and offers nothing', async () => {
-    const { controller } = makeController({}, { loadXlitModel: async () => Promise.reject(new Error('gone')), xlitLoadFailed: 'convert.modelErrorWeb' });
+    const failed = new Error('The Hindi conversion model could not load. Reinstall Kashiro.', { cause: new Error('xlit-decoder.onnx: HTTP 404') });
+    const { controller } = makeController({}, { loadXlitModel: async () => Promise.reject(failed), xlitLoadFailedNext: 'convert.modelErrorNextWeb' });
     await controller.openText(HINGLISH);
     controller.conversions.convertDocument();
     await controller.conversions.settled();
-    expect(controller.getState().error).toEqual({ key: 'convert.modelErrorWeb' });
+    expect(controller.getState().error).toEqual({
+      key: 'error.explain',
+      values: { what: { key: 'convert.modelError' }, cause: 'xlit-decoder.onnx: HTTP 404.', next: { key: 'convert.modelErrorNextWeb' } },
+    });
     expect(conversions(controller)).toEqual([]);
+  });
+
+  it('a model that stops mid-run shows the model’s message even while the helper is in use', async () => {
+    const { controller } = makeController(AI_ON);
+    await controller.openText(HINGLISH);
+    modelFailure = new Error('The Hindi conversion model stopped');
+    try {
+      controller.conversions.convertDocument();
+      await controller.conversions.settled();
+    } finally {
+      modelFailure = null;
+    }
+    expect(controller.getState().error).toEqual({
+      key: 'error.explain',
+      values: { what: { key: 'convert.modelError' }, cause: 'The Hindi conversion model stopped.', next: { key: 'convert.modelErrorNext' } },
+    });
+  });
+
+  it('counts the convertible sentences once while nothing changes', async () => {
+    const { controller } = makeController();
+    await controller.openText(HINGLISH);
+    convertibleCalls.count = 0;
+    controller.conversions.available();
+    controller.conversions.available();
+    expect(convertibleCalls.count).toBe(1);
   });
 });
 
@@ -149,5 +199,51 @@ describe('Accept all conversions', () => {
     expect(conversions(controller).map((c) => statusOf(c.id))).toEqual(['applied', 'applied']);
     expect(others.map((o) => statusOf(o.candidate.id))).toEqual(others.map(() => 'pending'));
     expect(session().outputText(session().paragraphs()[0].id)).toBe('कल हम बाज़ार गए थे। मुझे बाज़ार नहीं मिलो।');
+  });
+});
+
+describe('a re-check', () => {
+  const TWO_PARAGRAPHS = 'kal hum bazaar gaye the.\n\nmujhe bazaar nahi milo.';
+  /** Types `text` and waits for the re-check after the typing pause. */
+  async function type(controller: SessionController, text: string) {
+    controller.editText(text);
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    await controller.settled();
+  }
+
+  it('typing in another paragraph keeps the pending conversions', async () => {
+    const { controller } = makeController();
+    await controller.openText(`${TWO_PARAGRAPHS}\n\nWe met.`);
+    controller.conversions.convertDocument();
+    await controller.conversions.settled();
+    await type(controller, `${TWO_PARAGRAPHS}\n\nWe met today.`);
+    expect(conversions(controller).map((c) => c.replacements[0])).toEqual(['कल हम बाज़ार गए थे।', 'मुझे बाज़ार नहीं मिलो।']);
+  });
+
+  it('typing in a converted paragraph drops that conversion only', async () => {
+    const { controller } = makeController();
+    await controller.openText(TWO_PARAGRAPHS);
+    controller.conversions.convertDocument();
+    await controller.conversions.settled();
+    await type(controller, 'kal hum bazaar gaye the.\n\nmujhe bazaar nahi milo yaar.');
+    expect(conversions(controller).map((c) => c.replacements[0])).toEqual(['कल हम बाज़ार गए थे।']);
+  });
+
+  it('typing during a run stops it and says to run it again', async () => {
+    const { controller } = makeController();
+    await controller.openText(TWO_PARAGRAPHS);
+    let open!: () => void;
+    gate = new Promise((resolve) => (open = resolve));
+    try {
+      controller.conversions.convertDocument();
+      await type(controller, `${TWO_PARAGRAPHS} Bas.`);
+      expect(announced(controller)).toEqual({ key: 'convert.stopped' });
+      expect(controller.getState().conversion).toBeNull();
+    } finally {
+      gate = null;
+      open();
+    }
+    await controller.conversions.settled();
+    expect(conversions(controller)).toEqual([]);
   });
 });
