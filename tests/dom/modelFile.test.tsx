@@ -40,6 +40,16 @@ describe('the model file picker', () => {
     expect((screen.getByRole('switch', { name: /AI rewrites/ }) as HTMLInputElement).disabled).toBe(false);
   });
 
+  it('"Use AI to choose Hindi spellings" is on by default and locked while AI rewrites are off', () => {
+    openModelFile({ modelPath: 'C:/models/Qwen3.5-4B-IQ4_NL.gguf', modelSha256: QWEN, modules: { ...DEFAULT_MODULES, aiRewrites: false } });
+    const off = screen.getByRole('switch', { name: /Use AI to choose Hindi spellings/ }) as HTMLInputElement;
+    expect(off.disabled).toBe(true);
+    act(() => screen.getByRole('switch', { name: /AI rewrites/ }).click());
+    const on = screen.getByRole('switch', { name: /Use AI to choose Hindi spellings/ }) as HTMLInputElement;
+    expect(on.disabled).toBe(false);
+    expect(on.checked).toBe(true);
+  });
+
   it("Dhir's file says Kashiro can't run it yet, as a warning, with no licence line", () => {
     const group = openModelFile({ modelPath: '/models/dhir.gguf', modelSha256: DHIR_MODEL.sha256 });
     const line = within(group).getByText("Kashiro can't run Dhīr 5B-A1.7B (Q4_K_M) yet: it needs a newer llama.cpp. Your file is fine; keep it.");
