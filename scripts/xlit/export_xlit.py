@@ -1,4 +1,4 @@
-"""IndicXlit en->hi spike: golden outputs, ONNX export, int8 quantisation, parity check (#42).
+"""IndicXlit en->hi spike: ONNX export, int8 quantisation, parity check against the CT2 golden file (#42).
 
 Pinned versions (the ones this spike ran with):
   Python       3.11.9 (CPU only)
@@ -9,12 +9,14 @@ Pinned versions (the ones this spike ran with):
   onnxscript   0.1.0 (pulled in by torch.onnx; not imported directly)
   fairseq / ai4bharat-transliteration: NOT used. Neither installs on Windows with a
   current Python, so the checkpoint is loaded with plain torch and the fairseq
-  "transformer" architecture is re-implemented below (see README "Fidelity").
+  "transformer" architecture is re-implemented below. The golden file comes from an
+  independent reference (ct2_golden.py, CTranslate2); see README "Fidelity".
 
 Model: indicxlit-en-indic-v1.0.zip from the AI4Bharat/IndicXlit v1.0 release.
 
 Usage (offline once the zip is unpacked):
   python -I export_xlit.py <unzipped-model-dir> <output-dir> <golden-json-path>
+  (run ct2_golden.py first; this script only reads the golden file)
 """
 
 import json
@@ -33,7 +35,10 @@ GOLDEN_WORDS = [
     "bazaar", "bazar", "kal", "hum", "gaye", "the", "ki", "hai", "hain", "nahin",
     "accha", "ghar", "pani", "kitaab", "ladka", "ladki", "samajh", "zaroor", "bahut", "dhanyavaad",
 ]
-BEAM = 5
+RESULTS = 5
+# Width 5 loses answers a wider search finds (accha -> अच्छ, ki -> कीआई); 10 is the smallest width that fixes them.
+BEAM_WIDTH = 10
+SOURCE_HINDI_TAG_ID = 38  # __hi__ in the fairseq source dictionary (32 + its place in LANGUAGES)
 MAX_OUTPUT_TOKENS = 64
 # Order of IndicXlit's lang_list.txt; fairseq appends one "__xx__" token per entry, in this order.
 LANGUAGES = "en as bn brx gom gu hi kn ks mai ml mni mr ne or pa sa sd si ta te ur".split()
@@ -160,8 +165,11 @@ def source_ids(word, src_symbols):
     return ids + [EOS]
 
 
-def beam_search(encode, decode_step, src, banned):
-    """fairseq-style beam search: start from [eos], score = sum(log p) / length (incl. eos)."""
+def beam_search(encode, decode_step, src, banned, width):
+    """fairseq-style beam search: start from [eos], score = sum(log p) / length (incl. eos).
+
+    Returns the best RESULTS hypotheses; `width` may be larger than RESULTS.
+    """
     encoder_out = encode(src)
     beams = [([EOS], 0.0)]
     finished = []
@@ -176,20 +184,22 @@ def beam_search(encode, decode_step, src, banned):
             log_probs[:, EOS] = keep
         candidates = []
         for b, (tokens, score) in enumerate(beams):
-            top = np.argsort(-log_probs[b])[: 2 * BEAM]
+            top = np.argsort(-log_probs[b])[: 2 * width]
             candidates += [(score + float(log_probs[b, t]), tokens, int(t)) for t in top]
         candidates.sort(key=lambda c: -c[0])
         beams = []
-        for score, tokens, t in candidates[: 2 * BEAM]:
-            if t == EOS:
-                if len(finished) < BEAM:
-                    finished.append((score / (len(tokens)), tokens[1:]))
-            elif len(beams) < BEAM:
-                beams.append((tokens + [t], score))
-        if len(finished) >= BEAM or not beams:
+        for rank, (score, tokens, t) in enumerate(candidates[: 2 * width]):
+            if t != EOS:
+                if len(beams) < width:
+                    beams.append((tokens + [t], score))
+            # fairseq only finishes an </s> candidate ranked inside the top `width`.
+            elif rank < width and len(finished) < width:
+                # tokens = [start </s>, chars...], so len(tokens) counts the chars plus the final </s>.
+                finished.append((score / len(tokens), tokens[1:]))
+        if len(finished) >= width or not beams:
             break
     finished.sort(key=lambda f: -f[0])
-    return finished[:BEAM]
+    return finished[:RESULTS]
 
 
 def to_text(tokens, tgt_symbols):
@@ -205,7 +215,7 @@ def transliterate_all(encode, decode_step, src_symbols, tgt_symbols):
     results = {}
     for word in GOLDEN_WORDS:
         src = np.array([source_ids(word, src_symbols)], dtype=np.int64)
-        results[word] = [to_text(t, tgt_symbols) for _, t in beam_search(encode, decode_step, src, banned)]
+        results[word] = [to_text(t, tgt_symbols) for _, t in beam_search(encode, decode_step, src, banned, BEAM_WIDTH)]
     return results
 
 
@@ -241,15 +251,12 @@ def main(model_dir, out_dir, golden_path):
     tgt_symbols = load_dictionary(os.path.join(model_dir, "corpus-bin", "dict.hi.txt"))
     assert len(src_symbols) == weights["encoder.embed_tokens.weight"].shape[0], "source vocabulary size mismatch"
     assert len(tgt_symbols) == weights["decoder.embed_tokens.weight"].shape[0], "target vocabulary size mismatch"
+    assert src_symbols.index("__hi__") == SOURCE_HINDI_TAG_ID, "Hindi tag id changed: check LANGUAGES order"
+    with open(golden_path, encoding="utf-8") as f:
+        golden = json.load(f)
 
     encoder, decoder = Encoder(weights).eval(), DecoderStep(weights).eval()
     with torch.no_grad():
-        golden = transliterate_all(lambda s: encoder(torch.from_numpy(s)).numpy(),
-                                   lambda e, p: decoder(torch.from_numpy(e), torch.from_numpy(p)).numpy(),
-                                   src_symbols, tgt_symbols)
-        with open(golden_path, "w", encoding="utf-8", newline="\n") as f:
-            json.dump(golden, f, ensure_ascii=False, indent=2)
-            f.write("\n")
         export(encoder, decoder, out_dir)
 
     vocab = {"source": src_symbols, "target": tgt_symbols, "bos": BOS, "pad": PAD, "eos": EOS, "unk": UNK,
@@ -258,14 +265,14 @@ def main(model_dir, out_dir, golden_path):
     with open(os.path.join(out_dir, "xlit-vocab.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump(vocab, f, ensure_ascii=False)
 
-    for suffix in (".fp32", ""):
+    for label, suffix in (("onnx.fp32", ".fp32"), ("onnx.int8", "")):
         encode, decode_step = onnx_runners(out_dir, suffix)
         started = time.perf_counter()
         got = transliterate_all(encode, decode_step, src_symbols, tgt_symbols)
         ms_per_word = (time.perf_counter() - started) * 1000 / len(GOLDEN_WORDS)
         top1 = sum(got[w][0] == golden[w][0] for w in GOLDEN_WORDS)
         top5 = sum(got[w] == golden[w] for w in GOLDEN_WORDS)
-        print(f"onnx{suffix or '.int8'}: top-1 {top1}/20, identical top-5 {top5}/20, {ms_per_word:.1f} ms/word (Python ORT)")
+        print(f"{label} (width {BEAM_WIDTH}): top-1 {top1}/20, identical top-5 {top5}/20, {ms_per_word:.1f} ms/word (Python ORT)")
         for w in GOLDEN_WORDS:
             if got[w][0] != golden[w][0]:
                 print(f"  mismatch {w}: {got[w][0]} vs golden {golden[w][0]}")
