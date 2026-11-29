@@ -2,7 +2,6 @@ import type { PresetId } from '../presets';
 import type { Variant } from '../types';
 import type { Sampling } from './models';
 import { rewriteInstructions, sentenceMessage, UNCHANGED } from './prompt';
-import { approxConversionTokens } from '../xlit/conversionPrompt';
 
 /** Low temperature: the helper should edit, not invent. */
 const TEMPERATURE = 0.2;
@@ -64,13 +63,12 @@ export class LlmClient {
   }
 
   /**
-   * One converted sentence for "Convert to Hindi", or null when the reply is empty. The caller checks it fits the
-   * context and guards the answer. Rejects when `signal` aborts.
+   * One converted sentence for "Convert to Hindi", or null when the reply is empty. The caller reserves `maxTokens`
+   * for the reply, checks the request fits the context and guards the answer. Rejects when `signal` aborts.
    */
-  async convert(system: string, message: string, signal: AbortSignal): Promise<string | null> {
+  async convert(system: string, message: string, maxTokens: number, signal: AbortSignal): Promise<string | null> {
     signal.throwIfAborted();
-    // The message holds the sentence and every listed spelling in Devanagari, so it is at least as long as the reply.
-    const reply = await this.ask(system, message, approxConversionTokens(message), signal);
+    const reply = await this.ask(system, message, maxTokens, signal);
     return reply === '' ? null : reply;
   }
 

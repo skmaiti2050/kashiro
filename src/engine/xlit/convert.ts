@@ -8,8 +8,8 @@ import { approxConversionTokens, conversionInstructions, conversionMessage } fro
 
 /** The helper's context is 1,024 tokens (llm.rs --ctx-size 1024): instructions, message and reply must all fit. */
 const HELPER_CONTEXT_TOKENS = 1024;
-/** Room for the reply: 1.5x the sentence, as for rewrites. */
-const REPLY_RATIO = 1.5;
+/** Room for the reply: the plain conversion's estimate (it is Devanagari, as the reply is) with a 20% margin. */
+const REPLY_MARGIN = 1.2;
 
 export interface ConversionRun {
   /** Conversions now pending review. */
@@ -46,31 +46,50 @@ export async function convertDocument(
   const spellingsOf = cachedTransliterate(transliterate);
   for (const [i, sentence] of sentences.entries()) {
     if (signal.aborted) break;
-    const candidates = await candidatesFor(sentence, spellingsOf);
-    const asked = helper !== null && fitsHelper(sentence, candidates);
-    let reply: string | null = null;
+    let attempt: Attempt;
     try {
-      if (asked) reply = await helper.convert(conversionInstructions(), conversionMessage(sentence, candidates), signal);
+      attempt = await attemptSentence(sentence, spellingsOf, helper, signal);
     } catch (e) {
+      // A cancel while decoding spellings or while the helper works ends the run quietly.
       if (signal.aborted) break;
       throw e;
     }
-    offer(session, sentence, candidates, reply, asked, run);
+    offer(session, sentence, attempt, run);
     onProgress(i + 1, sentences.length);
   }
   run.cancelled = signal.aborted;
   return run;
 }
 
-/** Offers the helper's reply when it passes the guard, else the plain conversion; counts the outcome in `run`. */
-function offer(
-  session: CheckSession,
+interface Attempt {
+  candidates: Map<string, SpellingCandidate[]>;
+  /** The sentence with each word's top spelling. */
+  plain: string;
+  /** True when the request fit the helper's context and was sent. */
+  asked: boolean;
+  reply: string | null;
+}
+
+/** The sentence's spellings and plain conversion, and the helper's reply when there is a helper and the request fits. */
+async function attemptSentence(
   sentence: ConversionSentence,
-  candidates: ReadonlyMap<string, SpellingCandidate[]>,
-  reply: string | null,
-  asked: boolean,
-  run: ConversionRun,
-): void {
+  spellingsOf: Transliterate,
+  helper: Pick<LlmClient, 'convert'> | null,
+  signal: AbortSignal,
+): Promise<Attempt> {
+  const candidates = await candidatesFor(sentence, spellingsOf);
+  const plain = plainConversion(sentence, candidates);
+  if (!helper) return { candidates, plain, asked: false, reply: null };
+  const system = conversionInstructions();
+  const message = conversionMessage(sentence, candidates);
+  const replyTokens = Math.ceil(REPLY_MARGIN * approxConversionTokens(plain));
+  const asked = approxConversionTokens(system) + approxConversionTokens(message) + replyTokens <= HELPER_CONTEXT_TOKENS;
+  const reply = asked ? await helper.convert(system, message, replyTokens, signal) : null;
+  return { candidates, plain, asked, reply };
+}
+
+/** Offers the helper's reply when it passes the guard, else the plain conversion; counts the outcome in `run`. */
+function offer(session: CheckSession, sentence: ConversionSentence, { candidates, plain, asked, reply }: Attempt, run: ConversionRun): void {
   const add = (converted: string, source: 'xlit' | 'llm') => session.addConversion(sentence.paraId, sentence.span, converted, source, sentence.text);
   if (reply !== null && passesConversionGuard(sentence, candidates, reply)) {
     const result = add(reply, 'llm');
@@ -85,19 +104,11 @@ function offer(
     }
   }
   if (asked) run.fellBack++;
-  const plain = plainConversion(sentence, candidates);
   if (plain === sentence.text) return;
   const result = add(plain, 'xlit');
   if (result === 'added') run.added++;
   else if (result === 'stale') run.stale++;
   else run.unsafe++;
-}
-
-/** True when instructions, message and reply fit the helper's context. */
-function fitsHelper(sentence: ConversionSentence, candidates: ReadonlyMap<string, SpellingCandidate[]>): boolean {
-  const prompt = approxConversionTokens(conversionInstructions()) + approxConversionTokens(conversionMessage(sentence, candidates));
-  const reply = REPLY_RATIO * approxConversionTokens(sentence.text);
-  return prompt + reply <= HELPER_CONTEXT_TOKENS;
 }
 
 /** The model's spellings for each distinct convertible word of the sentence. */

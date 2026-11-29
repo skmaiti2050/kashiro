@@ -72,11 +72,42 @@ describe('convertDocument', () => {
     expect(conversions(session).map(([, source]) => source)).toEqual(['xlit']);
   });
 
+  it("whether the request fits depends on the plain conversion's Devanagari length, with a 20% margin", async () => {
+    // Instructions 131 tokens + message 697 tokens (the same in both runs: bazaar lists the same two spellings).
+    const LONG = 'ब'.repeat(1000);
+    const spellingsWith = (bazaar: string[]) => async (w: string) => (w === 'bazaar' ? bazaar : SPELLINGS[w]).map((text, i) => ({ text, score: -i }));
+
+    // Plain "कल हम बाज़ार गए थे।" ≈ 11 tokens → reply 14: 131 + 697 + 14 = 842 fits.
+    const fits = { convert: vi.fn(async (_system: string, _message: string, _maxTokens: number, _signal: AbortSignal) => null) };
+    await convertDocument(await start('kal hum bazaar gaye the.'), spellingsWith(['बाज़ार', LONG]), fits, live(), noProgress);
+    expect(fits.convert).toHaveBeenCalledTimes(1);
+    expect(fits.convert.mock.calls[0][2]).toBe(14);
+
+    // Plain with the 1,000-character spelling ≈ 674 tokens → reply 809: 131 + 697 + 809 = 1,637 does not fit.
+    const tooLong = { convert: vi.fn(async () => null) };
+    await convertDocument(await start('kal hum bazaar gaye the.'), spellingsWith([LONG, 'बाज़ार']), tooLong, live(), noProgress);
+    expect(tooLong.convert).not.toHaveBeenCalled();
+  });
+
+  it('a cancel while decoding spellings ends the run quietly', async () => {
+    const session = await start('kal hum bazaar gaye the. mujhe bazaar nahi milo.');
+    const controller = new AbortController();
+    const decode = async (w: string) => {
+      if (w === 'mujhe') {
+        controller.abort();
+        throw new DOMException('aborted', 'AbortError');
+      }
+      return transliterate(w);
+    };
+    const run = await convertDocument(session, decode, null, controller.signal, noProgress);
+    expect(run).toEqual({ added: 1, helperChosen: 0, fellBack: 0, stale: 0, unsafe: 0, cancelled: true });
+  });
+
   it('a cancel ends the run quietly and keeps what came back', async () => {
     const session = await start('kal hum bazaar gaye the. mujhe bazaar nahi milo.');
     const controller = new AbortController();
     const helper = {
-      convert: vi.fn(async (_system: string, message: string, signal: AbortSignal) => {
+      convert: vi.fn(async (_system: string, message: string, _maxTokens: number, signal: AbortSignal) => {
         if (message.includes('mujhe')) {
           controller.abort();
           signal.throwIfAborted();
