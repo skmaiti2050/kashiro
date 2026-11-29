@@ -1,6 +1,7 @@
 import { SIMPLE_FIXES_ID, type Decision } from '@/engine/decisions';
 import type { Candidate } from '@/engine/types';
 import type { MessageKey } from '../i18n/catalogues';
+import { isAiRewrite } from './aiState';
 
 /**
  * Underline categories (UI/UX research, colour proposal). Each has a colour, an underline style and a
@@ -23,7 +24,7 @@ const STYLE_KINDS = new Set(['Style', 'Variant', 'Contraction', 'Formatting']);
 
 /** The category of a flag, given the kind of decision it is on (a card wins over the flag's own kind). */
 export function categoryOf(c: Candidate, decisionKind: Decision['kind']): Category {
-  if (c.source === 'llm') return 'ai';
+  if (isAiRewrite(c)) return 'ai';
   if (decisionKind === 'names') return 'names';
   if (decisionKind === 'terms' || decisionKind === 'otherLanguage') return 'terms';
   if (CLARITY_KINDS.has(c.kind)) return 'clarity';

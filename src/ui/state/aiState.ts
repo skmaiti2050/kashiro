@@ -18,10 +18,15 @@ export interface AiState {
 
 export const NO_AI: AiState = { run: null, checkedDocument: false, notice: null, ready: null, measuring: false };
 
+/** True for a helper rewrite; a conversion the helper chose (#42) belongs to the Convert group instead. */
+export function isAiRewrite(c: Candidate): boolean {
+  return c.source === 'llm' && c.kind !== 'Transliteration';
+}
+
 /** The AI suggestions waiting for review, in document order. */
 export function pendingSuggestions(session: CheckSession): Candidate[] {
   return session
     .outcomes()
-    .filter((o) => o.candidate.source === 'llm' && o.status === 'pending' && o.unplaceable === undefined)
+    .filter((o) => isAiRewrite(o.candidate) && o.status === 'pending' && o.unplaceable === undefined)
     .map((o) => o.candidate);
 }

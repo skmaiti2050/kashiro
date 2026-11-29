@@ -15,6 +15,7 @@ import { categoryOfDecision } from './state/categories';
 import { DecisionTitle } from './DecisionTitle';
 import { batchApplyLabel, excerpt } from './state/labels';
 import { englishOnly, explanation } from './state/plainMessages';
+import { isAiRewrite } from './state/aiState';
 import type { SessionController } from './state/sessionController';
 import { wordsToCompare } from './state/wordLookup';
 import { useOpenPreview } from './useOpenPreview';
@@ -74,7 +75,7 @@ export function DecisionCard({ controller, session, checking, textChanges, decis
   const rejectLabel = flagOnly ? (isBatch ? 'card.dismissAll' : 'card.dismiss') : isBatch ? 'card.rejectAll' : 'card.reject';
   // Only for a word: a phrase or sentence to rewrite has nothing to look up.
   const lookUpWords = onLookUp && !isSimpleFixes ? wordsToCompare(first.original, first.replacements[0]) : null;
-  const isAi = first.source === 'llm';
+  const isAi = isAiRewrite(first);
 
   return (
     <div className="card" title={t.t('card.clickToShow')} onClick={() => onLocate(shown)}>
