@@ -83,7 +83,6 @@ Vocabularies are fairseq `Dictionary` layouts: ids 0–3 are `<s>`, `<pad>`, `</
 | 16 | अच्छा / की | 19/20 | 21.5 |
 
 At width 10: fp32 ONNX top-1 20/20 (identical top-5 lists 17/20); int8 top-1 19/20 (identical top-5 12/20).
-The lower-ranked hypotheses differ between fp32 and CT2 only in near-ties.
 Node (`onnxruntime-node` 1.20.1, int8): 24.8 ms/word for the encoder plus 8 decoder steps at width 10 on a 6-letter
 word. This is an estimate of a full beam search, not a measurement of one.
 
