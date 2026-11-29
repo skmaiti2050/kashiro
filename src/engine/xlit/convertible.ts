@@ -1,6 +1,6 @@
 import type { CheckSession } from '../session';
 import type { Span } from '../types';
-import { findForeignSentences, findRomanisedSentences } from '../otherLanguage';
+import { findForeignSentences, findRomanisedSentences, findSentencesWithWordFlag } from '../otherLanguage';
 import { isRomanisedIndic } from '../romanised/classifier';
 import { dictionaryMatcher } from '../dictionaryWords';
 import { zipfOf } from '../suggestions/frequency';
@@ -57,8 +57,11 @@ export function convertibleSentences(session: CheckSession): ConversionSentence[
   const romanised = findRomanisedSentences(candidates, paraText);
   // A sentence mostly spell-flagged is foreign too ("kal hum bazaar gaye the."): Harper knows hum and the.
   const foreign = findForeignSentences(candidates, paraText);
+  // Paragraph context: Hinglish sentences nearly always carry an English-unknown word, while an English sentence
+  // beside them usually doesn't. So once a paragraph has a detected sentence, its other flagged sentences count too.
+  const flagged = findSentencesWithWordFlag(candidates, paraText);
   for (const paraId of new Set([...romanised.keys(), ...foreign.keys()])) {
-    const spans = uniqueSpans([...(romanised.get(paraId) ?? []), ...(foreign.get(paraId) ?? [])]);
+    const spans = uniqueSpans([...(romanised.get(paraId) ?? []), ...(foreign.get(paraId) ?? []), ...(flagged.get(paraId) ?? [])]);
     const text = paraText.get(paraId) ?? '';
     const locked = session.lockedSpans(paraId);
     for (const span of spans) {

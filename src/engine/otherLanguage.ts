@@ -51,6 +51,11 @@ export function findRomanisedSentences(candidates: Candidate[], paraText: Readon
   return sentencesWhere(candidates, paraText, (flags) => flags.some((c) => isLowercaseWordFlag(c) && isRomanisedIndic(c.original)));
 }
 
+/** paraId → the sentences with a Spelling/Typo flag of a lowercase a-z word, whatever language it is in. */
+export function findSentencesWithWordFlag(candidates: Candidate[], paraText: ReadonlyMap<number, string>): Map<number, Span[]> {
+  return sentencesWhere(candidates, paraText, (flags) => flags.some(isLowercaseWordFlag));
+}
+
 /** paraId → the sentences whose Spelling/Typo flags (and text) satisfy `keep`. */
 function sentencesWhere(
   candidates: Candidate[],

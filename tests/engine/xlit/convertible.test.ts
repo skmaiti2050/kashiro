@@ -30,10 +30,14 @@ describe('convertibleSentences', () => {
     expect(s[0].words[1].span).toEqual({ start: 4, end: 7 });
   });
 
-  it('in a two-sentence paragraph only the sentence with a romanised flag is found', async () => {
-    // Harper flags "kal" as Capitalization and "gaye" as Spelling; the classifier does not call "gaye" romanised, so
-    // sentence one is missed here (see the task report).
+  it('a Hinglish paragraph: its other flagged sentences convert too', async () => {
     const s = convertibleSentences(await start('kal hum bazaar gaye the. mujhe bazaar nahi milo.'));
+    expect(s.map((x) => x.text.trim())).toEqual(['kal hum bazaar gaye the.', 'mujhe bazaar nahi milo.']);
+    expect(s[0].words.every((w) => w.convertible)).toBe(true);
+  });
+
+  it('an English sentence beside a Hinglish one has no flagged word and stays out', async () => {
+    const s = convertibleSentences(await start('mujhe bazaar nahi milo. We met at the station.'));
     expect(s.map((x) => x.text.trim())).toEqual(['mujhe bazaar nahi milo.']);
   });
 
