@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { Decision } from '@/engine/decisions';
 import type { Candidate } from '@/engine/types';
 import { AiGroup } from './AiGroup';
+import { ConvertGroup } from './ConvertGroup';
 import { DecisionCard } from './DecisionCard';
 import { DepthSlider } from './DepthSlider';
 import { Kbd } from './Kbd';
@@ -345,6 +346,7 @@ export function ReviewPanel({ controller, state, onLocate, onShowParagraph, requ
         </div>
       )}
 
+      <ConvertGroup controller={controller} state={state} session={session} />
       {aiOn && <AiGroup controller={controller} state={state} session={session} paraText={paraText} />}
       <MoreList more={more} currentId={current?.id} candidates={candidates} onPick={pick} />
     </aside>

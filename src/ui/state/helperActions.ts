@@ -1,11 +1,10 @@
 import { timeOneSentence } from '@/engine/llm/benchmark';
 import { knownModel } from '@/engine/llm/models';
-import type { Rewriter } from '@/engine/llm/suggest';
 import type { ModuleSwitches } from '@/engine/modules';
 import { msg } from '../i18n/message';
 import { explain } from './errors';
 import { needsSpeedCheck, speedOfChosenModel } from './helperSpeed';
-import type { OptionalModules, WritingHelper } from './optionalModules';
+import type { HelperClient, OptionalModules, WritingHelper } from './optionalModules';
 import { isLocalPath, modulesFor, type Settings } from './settings';
 import type { ControllerState, ModelFiles } from './sessionController';
 
@@ -41,7 +40,7 @@ function startedHelper(host: HelperHost): Promise<WritingHelper> | null {
 }
 
 /** The local writing helper, started on first use; null while AI rewrites are off, no model is chosen or the chosen model cannot run yet. */
-export function helper(host: HelperHost): Promise<Rewriter> | null {
+export function helper(host: HelperHost): Promise<HelperClient> | null {
   return startedHelper(host)?.then((h) => h.rewriter) ?? null;
 }
 

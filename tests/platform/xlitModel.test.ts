@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 import { transliterateWord } from '@/engine/xlit/transliterate';
+import type { XlitWorkerLike } from '@/ui/xlit/workerXlitModel';
 import golden from '../fixtures/xlit-golden.json';
 
 const ROOT = resolve(__dirname, '../..');
@@ -65,5 +66,31 @@ describe('a missing or changed model file', () => {
       return bytes;
     };
     await expect(createWorkerXlitModel(changed, noWorker)).rejects.toThrow(XLIT_LOAD_FAILED);
+  });
+});
+
+describe('a Worker that stops', () => {
+  const committed = (name: string) => readFile(join(ROOT, 'resources/xlit', name));
+
+  /** A Worker that answers `load` and then never answers again. */
+  function silentAfterLoad() {
+    const worker: XlitWorkerLike = {
+      onmessage: null,
+      onerror: null,
+      terminate: vi.fn(),
+      postMessage(message) {
+        if (message.op === 'load') queueMicrotask(() => worker.onmessage?.({ data: { id: message.id, ok: true } }));
+      },
+    };
+    return worker;
+  }
+
+  it('rejects every later call at once, and says it stopped', async () => {
+    const worker = silentAfterLoad();
+    const stopped = vi.fn();
+    const model = await createWorkerXlitModel(committed, () => worker, stopped);
+    worker.onerror?.(new Event('error'));
+    await expect(model.encode([1, 2])).rejects.toThrow('The Hindi conversion model stopped');
+    expect(stopped).toHaveBeenCalledOnce();
   });
 });

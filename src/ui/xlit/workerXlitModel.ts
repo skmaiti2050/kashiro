@@ -50,13 +50,17 @@ async function readVerified(readFile: (name: string) => Promise<Uint8Array>, fil
   return bytes;
 }
 
+const WORKER_STOPPED = 'The Hindi conversion model stopped';
+
 /**
  * An XlitModel whose two ONNX graphs run in a Worker from `makeWorker`. `readFile` returns one file of
  * resources/xlit by name. Rejects with XLIT_LOAD_FAILED when a file is missing, changed, or the Worker can't load it.
+ * Once the Worker fails, every call rejects at once and `onStopped` is called, so the caller can load a fresh one.
  */
 export async function createWorkerXlitModel(
   readFile: (name: string) => Promise<Uint8Array>,
   makeWorker: () => XlitWorkerLike,
+  onStopped: () => void = () => {},
 ): Promise<XlitModel> {
   const [encoder, decoder, vocabBytes] = await Promise.all([
     readVerified(readFile, XLIT_FILES.encoder),
@@ -67,6 +71,7 @@ export async function createWorkerXlitModel(
 
   const pending = new Map<number, { resolve: (reply: XlitReply & { ok: true }) => void; reject: (error: Error) => void }>();
   let nextId = 1;
+  let stopped = false;
   const worker = makeWorker();
   worker.onmessage = ({ data }) => {
     const call = pending.get(data.id);
@@ -75,13 +80,18 @@ export async function createWorkerXlitModel(
     else call?.reject(new Error(data.message));
   };
   worker.onerror = () => {
-    for (const call of pending.values()) call.reject(new Error('The Hindi conversion model stopped'));
+    // A dead Worker never answers again: without this, later calls would wait forever.
+    stopped = true;
+    for (const call of pending.values()) call.reject(new Error(WORKER_STOPPED));
     pending.clear();
+    worker.terminate();
+    onStopped();
   };
 
   type Operation = XlitRequest extends infer R ? (R extends XlitRequest ? Omit<R, 'id'> : never) : never;
   const post = (operation: Operation) =>
     new Promise<XlitReply & { ok: true }>((resolve, reject) => {
+      if (stopped) return reject(new Error(WORKER_STOPPED));
       const id = nextId++;
       pending.set(id, { resolve, reject });
       worker.postMessage({ id, ...operation } as XlitRequest);

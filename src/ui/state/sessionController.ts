@@ -10,6 +10,7 @@ import type { Rewriter } from '@/engine/llm/suggest';
 import type { ModuleSwitches } from '@/engine/modules';
 import type { PresetId } from '@/engine/presets';
 import type { Variant } from '@/engine/types';
+import { transliterateWord, type XlitModel } from '@/engine/xlit/transliterate';
 import { adapterFor as registryAdapterFor } from '@/formats/registry';
 import type { FormatAdapter } from '@/formats/types';
 import { afterAction, withNotChecked } from './announce';
@@ -33,6 +34,7 @@ import { SessionStore, type SessionFiles } from './sessionStore';
 import { OptionalModules, type HelperBackend, type ModuleLoaders } from './optionalModules';
 import * as helperActions from './helperActions';
 import { AiSuggestions } from './aiSuggestions';
+import { Conversions } from './conversions';
 import { NO_AI, type AiState } from './aiState';
 import { modulesFor, type Settings } from './settings';
 import * as settingsActions from './settingsActions';
@@ -74,6 +76,10 @@ export interface ControllerDeps {
    * browser already keeps nothing. The controller then shows notice.noStorage.
    */
   onStorageLost?: (listener: () => void) => void;
+  /** The IndicXlit model ("Convert to Hindi"), loaded on first use; without it the action never shows. */
+  loadXlitModel?: () => Promise<XlitModel>;
+  /** This build's message for a model that cannot load (platform xlitModel.ts). Default convert.modelError. */
+  xlitLoadFailed?: MessageKey;
 }
 
 /** Thrown at a check's pause when a newer check has started: the old one stops there, its result unused. */
@@ -118,6 +124,8 @@ export interface ControllerState extends SavedReviewsState {
   helperBackend: HelperBackend | null;
   /** The AI suggestions group: progress, its last notice, a suggestion to bring up. */
   ai: AiState;
+  /** "Convert to Hindi" sentences done and to do, while a run lasts. */
+  conversion: { done: number; total: number } | null;
   /** Bumped on every change: the session is mutable, so views re-read it when this moves. */
   revision: number;
   /**
@@ -209,6 +217,8 @@ export class SessionController {
   readonly reviews: SessionPersistence;
   /** AI suggestions on demand: "Check how it reads", "Improve this sentence" (see AiSuggestions). */
   readonly ai: AiSuggestions;
+  /** "Convert to Hindi" and "Accept all conversions" (see Conversions). */
+  readonly conversions: Conversions;
   /** The writing helper's files are installed (see ControllerDeps.helperInstalled). */
   readonly helperInstalled: boolean;
 
@@ -256,6 +266,7 @@ export class SessionController {
       checkingModel: false,
       helperBackend: null,
       ai: NO_AI,
+      conversion: null,
       revision: 0,
       textChanges: 0,
     };
@@ -264,6 +275,19 @@ export class SessionController {
       helperInstalled: this.helperInstalled,
       announce: (message) => this.set({ announcement: { message, seq: ++this.announcements } }),
       applyRewrites: (ids) => this.act((s) => s.applyRewrites(ids), () => this.tally.made(ids.length), 'verb.applied'),
+    });
+    const loadXlitModel = deps.loadXlitModel;
+    this.conversions = new Conversions({
+      ...this.helperHost,
+      announce: (message) => this.set({ announcement: { message, seq: ++this.announcements } }),
+      applyConversions: (ids) => this.act((s) => s.applyConversions(ids), () => this.tally.made(ids.length), 'verb.applied'),
+      loadTransliterator: loadXlitModel
+        ? async () => {
+            const model = await loadXlitModel();
+            return (word) => transliterateWord(model, word);
+          }
+        : null,
+      loadFailed: deps.xlitLoadFailed ?? 'convert.modelError',
     });
     // Title-case entries saved before Task F29 are lowercased once, and saved ("Cutover" → "cutover").
     const dictionary = withTitleCaseLowered(deps.settings.dictionary);
@@ -284,6 +308,7 @@ export class SessionController {
       showSession: (session) => {
         ++this.checks; // a check still running would replace the resumed session
         this.ai.reset(); // AI answers are not saved, and none are replayed
+        this.conversions.reset();
         this.reviewChanged({ phase: 'ready', session, decided: this.tally.decided, checking: this.queue.waiting });
       },
       announce: (message) => this.set({ announcement: { message, seq: ++this.announcements } }),
@@ -368,6 +393,7 @@ export class SessionController {
     this.savedChanges = this.changes;
     this.tally.reset();
     this.ai.reset();
+    this.conversions.reset();
     this.reviewChanged({
       phase: 'checking',
       document,
@@ -449,6 +475,8 @@ export class SessionController {
         // AI answers after the rule decisions: a rewrite was made for its sentence with the accepted fixes in it.
         const carried = carryDecisions(decisions, session, unchanged, copies);
         this.tally.remap(new Map([...carried, ...this.ai.sessionReplaced(before, session, unchanged)]));
+        // A conversion run offers into the session it started on, which is now gone.
+        this.conversions.reset();
         // An applied AI rewrite that could not be placed again went back to the original sentence (#39).
         rewriteDropped = session.droppedAppliedRewrites().length > 0;
       }
@@ -787,6 +815,7 @@ export class SessionController {
     this.savedChanges = this.changes;
     this.tally.reset();
     this.ai.reset();
+    this.conversions.reset();
     this.reviewChanged({
       phase: 'empty',
       document: null,

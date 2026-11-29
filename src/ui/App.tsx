@@ -41,6 +41,7 @@ import { sessionFiles } from './platform/sessions';
 import { changeLogWasOpen, rememberChangeLogOpen } from './changeLogMemory';
 import { loadSettings, onStorageLost, saveSettings } from './platform/settings';
 import { useUpdateReady } from './platform/updates';
+import { loadXlitModel, xlitLoadFailed } from './platform/xlitModel';
 import { closeWindow, onWindowCloseRequested, setWindowTitle } from './platform/window';
 import { explain } from './state/errors';
 import { readingStyle } from './state/readingSettings';
@@ -99,6 +100,8 @@ export default function App() {
           createLinter: createAppLinter,
           sessions: sessionFiles,
           loadDictionary: loadAppDictionary,
+          loadXlitModel,
+          xlitLoadFailed,
           // Without the helper's files (the version without AI) nothing can start it.
           ...(installed && { startHelper: startAppHelper, stopHelper: stopAppHelper, models: modelFiles }),
           helperInstalled: installed,

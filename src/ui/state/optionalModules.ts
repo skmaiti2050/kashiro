@@ -1,4 +1,5 @@
 import type { Dictionary } from '@/engine/dictionary/lookup';
+import type { LlmClient } from '@/engine/llm/client';
 import type { Sampling } from '@/engine/llm/models';
 import type { Rewriter } from '@/engine/llm/suggest';
 import type { ModuleSwitches } from '@/engine/modules';
@@ -6,9 +7,12 @@ import type { ModuleSwitches } from '@/engine/modules';
 /** Which llama-server build runs the helper: the GPU (Vulkan) one or the CPU one. */
 export type HelperBackend = 'vulkan' | 'cpu';
 
+/** The helper's client: rewrites, and "Convert to Hindi" spellings (the app's LlmClient has both; a test double may lack `convert`). */
+export type HelperClient = Rewriter & Partial<Pick<LlmClient, 'convert'>>;
+
 /** A started writing helper: its client, its build, and how to stop its process (llama-server) when AI rewrites go off. */
 export interface WritingHelper {
-  rewriter: Rewriter;
+  rewriter: HelperClient;
   backend: HelperBackend;
   /** The CPU build runs because the GPU build was tried and did not start (the speed advice says so). */
   gpuFallback?: boolean;

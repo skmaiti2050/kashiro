@@ -12,12 +12,17 @@ async function fetchXlitFile(name: string): Promise<Uint8Array> {
   return new Uint8Array(await response.arrayBuffer());
 }
 
+/** What the site says when the model cannot load: a reload fetches its files again. */
+export const xlitLoadFailed: typeof desktop.xlitLoadFailed = 'convert.modelErrorWeb';
+
 let loading: Promise<XlitModel> | undefined;
+
+/** A failed load or a stopped Worker is not kept, so the next use starts afresh. */
+const forget = () => (loading = undefined);
 
 /** The IndicXlit model from Kashiro's own site (Convert to Hindi), loaded into a Worker on first use and kept. */
 export const loadXlitModel: typeof desktop.loadXlitModel = () => {
-  loading ??= createWorkerXlitModel(fetchXlitFile, appXlitWorker);
-  // A failed load is not kept, so the next use tries again.
-  loading.catch(() => (loading = undefined));
+  loading ??= createWorkerXlitModel(fetchXlitFile, appXlitWorker, forget);
+  loading.catch(forget);
   return loading;
 };
