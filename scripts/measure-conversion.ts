@@ -26,7 +26,7 @@ import { createWorkerXlitModel, type XlitWorkerLike } from '../src/ui/xlit/worke
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /** A word in converted text, as conversionGuard.ts splits it: letters, marks, digits and ZWJ/ZWNJ ("कल", "हिंदी"). */
-const WORD_RUN = /[\p{L}\p{M}\p{N}‌‍]+/gu;
+const WORD_RUN = /[\p{L}\p{M}\p{N}\u200C\u200D]+/gu;
 
 interface Sample {
   romanised: string;

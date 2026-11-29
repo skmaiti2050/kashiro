@@ -72,7 +72,8 @@ export async function snapshot(session: CheckSession, view: SnapshotView): Promi
     decisions: await Promise.all(
       userDecisions(session)
         // No AI rewrite is saved. A fix accepted under one is, without it: resumed as a plain accepted fix (#11).
-        // Nor a conversion to Hindi: a re-check drops them (sessionConversions.ts).
+        // Nor a conversion to Hindi (a re-check carries pending ones, sessionConversions.ts): a saved review drops
+        // applied conversions the same way it drops applied AI rewrites.
         .filter((d) => d.source !== 'llm' && d.source !== 'xlit')
         .map(async (d) => ({
           paragraph: position.get(d.paraId)!,

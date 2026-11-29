@@ -1,11 +1,12 @@
 import type { ConversionSentence } from './convertible';
+import { DEVANAGARI_FULL_STOP, FINAL_FULL_STOP } from './plainConversion';
 import type { SpellingCandidate } from './transliterate';
 
-/** A word in the converted text: letters, marks, digits and joiners (ZWJ/ZWNJ sit inside Devanagari words). */
+/**
+ * A word in the converted text: letters, marks, digits and joiners (ZWJ/ZWNJ sit inside Devanagari words). Unlike
+ * convertible.ts's WORD_TOKEN: a joiner in the original fails the guard and falls back to the plain conversion on purpose.
+ */
 const WORD_RUN = /[\p{L}\p{M}\p{N}\u200C\u200D]+/gu;
-/** A sentence's final full stop, after any closing spaces: "the." → ".". */
-const FINAL_FULL_STOP = /(?<!\.)\.(\s*)$/;
-const DEVANAGARI_FULL_STOP = '।';
 
 /**
  * True only when `converted` is the sentence with its words swapped for the model's spellings and nothing else:

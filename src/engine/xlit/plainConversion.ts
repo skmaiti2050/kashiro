@@ -2,8 +2,8 @@ import type { ConversionSentence } from './convertible';
 import type { SpellingCandidate } from './transliterate';
 
 /** A sentence's final full stop, after any closing spaces: "the." → ".". */
-const FINAL_FULL_STOP = /(?<!\.)\.(\s*)$/;
-const DEVANAGARI_FULL_STOP = '।';
+export const FINAL_FULL_STOP = /(?<!\.)\.(\s*)$/;
+export const DEVANAGARI_FULL_STOP = '।';
 
 /**
  * The sentence with each convertible word replaced by its top spelling (`candidates` is keyed by the Roman word); a

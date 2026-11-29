@@ -44,8 +44,9 @@ const overlaps = (a: Span, b: Span) => a.start < b.end && b.start < a.end;
 
 /**
  * The session's romanised sentences that have a word to convert (spec: convert romanised Hindi), each with every
- * word token listed. A word converts only when it is plain lowercase a-z, not locked, not in the user's
- * dictionary and the classifier calls it romanised. A sentence with an accepted edit is skipped: its text
+ * word token listed. A word converts only when it is plain lowercase a-z of 2 or more letters, not locked, not in
+ * the user's dictionary, and either the classifier calls it romanised or it is not a well-known English word of 4 or
+ * more letters. A sentence with an accepted edit is skipped: its text
  * has changed, so the spans no longer match the document.
  */
 export function convertibleSentences(session: CheckSession): ConversionSentence[] {

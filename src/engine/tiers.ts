@@ -283,7 +283,7 @@ function layoutTier(c: Candidate): Tier {
   return collapsesSpaces ? 'safe' : 'review';
 }
 
-function isConversion(c: Candidate): boolean {
+function isConversionCandidate(c: Candidate): boolean {
   return c.source === 'xlit' || (c.source === 'llm' && c.kind === 'Transliteration');
 }
 
@@ -303,7 +303,7 @@ export function tierOf(c: Candidate, ctx: TierContext): Tier {
   if (isCodeNoiseFlag(c, paraText)) return 'hidden';
   // A conversion to Hindi rewrites a whole sentence: always asked, whatever the overrides (#42). Before the command
   // check: it was asked for by the writer and keeps locked (command) text byte-identical, so it is never hidden.
-  if (isConversion(c)) return 'review';
+  if (isConversionCandidate(c)) return 'review';
   if (isSuggestionOnCommand(c, ctx)) return 'hidden';
   if (isIndentation(c, paraText)) return 'hidden';
   if (lowersAcronym(c)) return 'hidden';
