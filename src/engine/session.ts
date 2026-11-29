@@ -50,6 +50,8 @@ export class CheckSession {
   private passages: readonly UncheckedPassage[] = [];
   private checkedText = false;
   private mostlyUnchecked = false;
+  /** The dictionary the check started with; words added later are in addedWords(). */
+  private startDictionary: readonly string[] = [];
 
   private constructor(
     paras: Paragraph[],
@@ -119,6 +121,7 @@ export class CheckSession {
     const depth = opts.depth ?? DEFAULT_DEPTH;
     const session = new CheckSession(paras, variant, mixedVariant, variantFromFallback, ctx, now, depth, termMinRepeats);
     session.unchecked = setup.uncheckedParagraphs;
+    session.startDictionary = [...opts.dictionary];
     session.paragraphEngines = paragraphEngines;
     session.s.engines = setup.engines;
     const { proofreader, proofreaderScript } = setup;
@@ -221,6 +224,16 @@ export class CheckSession {
   /** Changes how many decisions show up front. Statuses and tiers are untouched. */
   setDepth(depth: ReviewDepth): void {
     this.s.reviewDepth = depth;
+  }
+
+  /** The user's dictionary now: the one the check started with plus the words added since. */
+  dictionaryWords(): string[] {
+    return [...this.startDictionary, ...this.s.added];
+  }
+
+  /** The fact-locked (and adapter-locked) spans of a paragraph. */
+  lockedSpans(paraId: number): Span[] {
+    return [...(this.s.ctx.locked.get(paraId) ?? [])];
   }
 
   /** True when the candidate overlaps a fact-locked span or an adapter-locked (tracked change) span. */
