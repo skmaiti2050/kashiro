@@ -38,8 +38,8 @@ export function pendingConversions(session: CheckSession): Candidate[] {
 /**
  * "Convert to Hindi" (#42) in the background: one run at a time, progress, Cancel, and its end announced. Each
  * romanised sentence is offered converted as a review suggestion; nothing is applied without "Accept all
- * conversions" or a card's Accept. The helper picks spellings only when AI rewrites are on and the chosen model
- * runs. A run whose session is replaced stops (its offers would land on the old session): quietly for another
+ * conversions" or a card's Accept. The helper picks spellings only when AI rewrites and "Use AI to choose Hindi
+ * spellings" are on and the chosen model runs. A run whose session is replaced stops (its offers would land on the old session): quietly for another
  * document, with convert.stopped for a re-check.
  */
 export class Conversions {
@@ -154,9 +154,13 @@ export class Conversions {
     return explain(msg('convert.modelError'), cause, msg(this.host.loadFailedNext));
   }
 
-  /** The started helper when AI rewrites are on and the chosen model runs (helperActions), else null: a plain conversion. */
+  /**
+   * The started helper when AI rewrites and "Use AI to choose Hindi spellings" are on and the chosen model runs
+   * (helperActions), else null: a plain conversion.
+   */
   private async helperIfOn(): Promise<Pick<LlmClient, 'convert'> | null> {
-    if (!modulesFor(this.host.state().settings).aiRewrites) return null;
+    const { settings } = this.host.state();
+    if (!settings.aiHindiSpellings || !modulesFor(settings).aiRewrites) return null;
     const client = await startedHelper(this.host);
     return client?.convert ? (client as Pick<LlmClient, 'convert'>) : null;
   }

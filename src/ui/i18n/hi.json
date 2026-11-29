@@ -492,6 +492,8 @@
   "modules.aiRewrites": "AI रीराइट",
   "modules.aiRewritesDescription": "इसी कंप्यूटर पर चलने वाला लेखन सहायक ज़्यादा सहज वाक्य सुझाता है। आपके क्लिक के बिना कभी लागू नहीं होता।",
   "modules.aiRewritesCost": "{min, number}–{max, number} GB का मॉडल, और चलते समय उतनी ही मेमोरी।",
+  "modules.aiHindiSpellings": "हिंदी वर्तनी चुनने के लिए AI का उपयोग करें",
+  "modules.aiHindiSpellingsHint": "हिंदी में बदलते समय AI रीराइट सहायक हर शब्द की वर्तनी चुनता है। बंद होने पर सबसे संभावित वर्तनी ली जाती है।",
   "modules.model": "मॉडल फ़ाइल",
   "modules.chooseModel": "मॉडल फ़ाइल चुनें…",
   "modules.checkingModel": "मॉडल फ़ाइल जाँची जा रही है…",

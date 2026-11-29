@@ -51,6 +51,11 @@ export interface Settings {
   keepPastedText: boolean;
   /** Saved reviews are deleted this many days after their last change; 0 keeps none. */
   sessionRetentionDays: number;
+  /**
+   * "Use AI to choose Hindi spellings": Convert to Hindi asks the writing helper only when this is on (off by
+   * default: in the #42 Task 9 measurement the helper's per-word accuracy was below the plain conversion's).
+   */
+  aiHindiSpellings: boolean;
 }
 
 export const DEFAULT_RETENTION_DAYS = 30;
@@ -88,6 +93,7 @@ export function defaultSettings(locale: string): Settings {
     uiLanguage: 'system',
     keepPastedText: false,
     sessionRetentionDays: DEFAULT_RETENTION_DAYS,
+    aiHindiSpellings: false,
   };
 }
 
@@ -168,6 +174,7 @@ export function withSavedSettings(defaults: Settings, saved: Partial<Settings> |
     uiLanguage: resolveUiLanguage(saved.uiLanguage ?? defaults.uiLanguage),
     keepPastedText: saved.keepPastedText === true,
     sessionRetentionDays: resolveRetention(saved.sessionRetentionDays ?? defaults.sessionRetentionDays),
+    aiHindiSpellings: saved.aiHindiSpellings === true,
   };
 }
 

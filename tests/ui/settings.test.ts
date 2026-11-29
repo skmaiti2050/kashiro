@@ -45,7 +45,15 @@ describe('defaultSettings', () => {
       uiLanguage: 'system',
       keepPastedText: false,
       sessionRetentionDays: 30,
+      aiHindiSpellings: false,
     });
+  });
+
+  it('"Use AI to choose Hindi spellings" is off unless saved as exactly true', () => {
+    const defaults = defaultSettings('en-IN');
+    expect(withSavedSettings(defaults, { aiHindiSpellings: true }).aiHindiSpellings).toBe(true);
+    expect(withSavedSettings(defaults, { aiHindiSpellings: 'yes' as never }).aiHindiSpellings).toBe(false);
+    expect(withSavedSettings(defaults, {}).aiHindiSpellings).toBe(false);
   });
 
   it('saved reviews: retention is a whole number of days, 0 or more; anything else means the 30-day default', () => {

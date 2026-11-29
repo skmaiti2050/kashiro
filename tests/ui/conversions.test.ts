@@ -59,6 +59,7 @@ const AI_ON: Partial<Settings> = {
   modelPath: MODEL,
   modules: { ...DEFAULT_MODULES, aiRewrites: true },
   helperSpeed: { modelPath: MODEL, seconds: 2.5, backend: 'cpu', gpuFallback: false },
+  aiHindiSpellings: true,
 };
 
 function makeController(settings: Partial<Settings> = {}, over: Partial<ControllerDeps> = {}) {
@@ -142,6 +143,16 @@ describe('Convert to Hindi', () => {
     controller.conversions.convertDocument();
     await controller.conversions.settled();
     expect(convert).toHaveBeenCalledTimes(2);
+  });
+
+  it('with AI rewrites on but "Use AI to choose Hindi spellings" off, the run uses no helper (Task 9 measurement)', async () => {
+    const { controller, convert, startHelper } = makeController({ ...AI_ON, aiHindiSpellings: false });
+    await controller.openText(HINGLISH);
+    controller.conversions.convertDocument();
+    await controller.conversions.settled();
+    expect(startHelper).not.toHaveBeenCalled();
+    expect(convert).not.toHaveBeenCalled();
+    expect(conversions(controller)).toHaveLength(2);
   });
 
   it('a model that fails to load shows the build’s message and offers nothing', async () => {

@@ -41,6 +41,7 @@ const SETTINGS_KEYS: Record<keyof Settings, true> = {
   uiLanguage: true,
   keepPastedText: true,
   sessionRetentionDays: true,
+  aiHindiSpellings: true,
 };
 
 function knownSettings(settings: Settings): Settings {

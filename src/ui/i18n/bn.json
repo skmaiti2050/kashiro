@@ -492,6 +492,8 @@
   "modules.aiRewrites": "AI পুনর্লিখন",
   "modules.aiRewritesDescription": "এই কম্পিউটারেই চলা একটি লেখার সহকারী আরও সাবলীল বাক্যের প্রস্তাব দেয়। আপনার ক্লিক ছাড়া কখনো বসানো হয় না।",
   "modules.aiRewritesCost": "{min, number}–{max, number} GB-র একটি মডেল, আর চলার সময় ততটাই মেমরি।",
+  "modules.aiHindiSpellings": "হিন্দি বানান বাছতে AI ব্যবহার করুন",
+  "modules.aiHindiSpellingsHint": "হিন্দিতে রূপান্তরের সময় AI রিরাইট সহায়ক প্রতিটি শব্দের বানান বাছে। বন্ধ থাকলে সবচেয়ে সম্ভাব্য বানানটি নেওয়া হয়।",
   "modules.model": "মডেল ফাইল",
   "modules.chooseModel": "মডেল ফাইল বেছে নিন…",
   "modules.checkingModel": "মডেল ফাইল যাচাই করা হচ্ছে…",

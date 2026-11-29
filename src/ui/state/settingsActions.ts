@@ -31,7 +31,7 @@ export interface SettingsHost {
 }
 
 /** The settings changeSettings takes. */
-export type SettingsPatch = Partial<Pick<Settings, 'saveMode' | 'overwrite' | 'fallbackVariant' | 'tierOverrides' | 'termMinRepeats' | 'reading' | 'uiLanguage'>>;
+export type SettingsPatch = Partial<Pick<Settings, 'saveMode' | 'overwrite' | 'fallbackVariant' | 'tierOverrides' | 'termMinRepeats' | 'reading' | 'uiLanguage' | 'aiHindiSpellings'>>;
 
 export function updateSettings(host: SettingsHost, patch: Partial<Settings>): void {
   host.storeSettings({ ...host.state().settings, ...patch });
@@ -82,7 +82,7 @@ export function setVariant(host: SettingsHost, variant: Variant | null): void {
 }
 
 /**
- * Settings that need no new check (save mode, overwrite, reading and accessibility) or that do (auto-apply
+ * Settings that need no new check (save mode, overwrite, reading and accessibility, AI Hindi spellings) or that do (auto-apply
  * kinds, default variant, terms repeat count).
  */
 export function changeSettings(host: SettingsHost, patch: SettingsPatch): void {

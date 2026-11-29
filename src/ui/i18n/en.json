@@ -491,6 +491,8 @@
   "modules.aiRewrites": "AI rewrites",
   "modules.aiRewritesDescription": "A writing helper on this computer suggests smoother sentences. Never applied without your click.",
   "modules.aiRewritesCost": "A {min, number}–{max, number} GB model, and as much memory while it runs.",
+  "modules.aiHindiSpellings": "Use AI to choose Hindi spellings",
+  "modules.aiHindiSpellingsHint": "Convert to Hindi asks the writing helper on this computer to pick each word's spelling. Off: the most likely spelling is used.",
   "modules.model": "Model file",
   "modules.chooseModel": "Choose model file…",
   "modules.checkingModel": "Checking the model file…",

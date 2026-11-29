@@ -90,6 +90,21 @@ export function ModulesSettings({ controller, settings, checkingModel, helperBac
           </label>
         );
       })}
+      {capabilities.ai && !notInstalled && (
+        <label className="module-switch">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={settings.aiHindiSpellings}
+            onChange={(e) => controller.changeSettings({ aiHindiSpellings: e.target.checked })}
+          />
+          <span>
+            {t.t('modules.aiHindiSpellings')}
+            <br />
+            <span className="hint">{t.t('modules.aiHindiSpellingsHint')}</span>
+          </span>
+        </label>
+      )}
       {capabilities.ai && !notInstalled && <ModelFile controller={controller} settings={settings} checking={checkingModel} backend={helperBackend} />}
       <p className="hint">{t.t('modules.alwaysOn')}</p>
     </fieldset>
