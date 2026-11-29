@@ -2,3 +2,4 @@
 tests/fixtures/**/*.docx binary
 tests/fixtures/**/*.odt binary
 trust/reference/**/*.docx binary
+resources/xlit/*.onnx binary

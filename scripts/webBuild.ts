@@ -57,10 +57,11 @@ const NOT_LISTED = new Set(['sw.js', 'precache.json']);
 
 /**
  * Cached by the service worker on first use, not at install: Harper's wasm (about 20 MB), which the loading screen
- * downloads anyway, and the dictionary (3.5 MB), fetched only when word lookup is used. Matches
- * "assets/harper_wasm_bg-abc.wasm" and "dictionary/oewn.json.gz".
+ * downloads anyway, the dictionary (3.5 MB), fetched only when word lookup is used, and the Convert to Hindi model
+ * (12 MB, with ONNX Runtime's wasm). Matches "assets/harper_wasm_bg-abc.wasm", "dictionary/oewn.json.gz" and
+ * "xlit/xlit-encoder.onnx".
  */
-const ON_FIRST_USE = /\.wasm$|^dictionary\//;
+const ON_FIRST_USE = /\.wasm$|^dictionary\/|^xlit\//;
 
 /** Every file in the built site, as paths relative to the base ("assets/index-abc.js"), sorted. */
 export async function siteFiles(dir: string): Promise<string[]> {

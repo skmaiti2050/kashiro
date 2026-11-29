@@ -53,6 +53,7 @@
     "@tauri-apps/plugin-upload": "2.5.0",
     "harper.js": "2.13.0",
     "jszip": "3.10.2",
+    "onnxruntime-web": "1.31.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-intl": "12.1.4"

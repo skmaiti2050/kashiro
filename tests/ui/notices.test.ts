@@ -13,6 +13,7 @@ const NOTICE_FILES = [
   'resources/i18n/ATTRIBUTION.md',
   'resources/harper/ATTRIBUTION.md',
   'resources/llama/ATTRIBUTION.md',
+  'resources/xlit/ATTRIBUTION.md',
   'resources/notices/THIRD-PARTY-NOTICES.txt',
 ];
 
@@ -32,6 +33,7 @@ describe('third-party notices (About)', () => {
       'react-intl, intl-messageformat and FormatJS (interface text)',
       'Harper (grammar and spelling checker)',
       'llama.cpp (writing helper)',
+      'IndicXlit (Convert to Hindi)',
       'Other libraries (JavaScript packages and Rust crates)',
     ]);
   });
@@ -96,9 +98,12 @@ describe('app version and bundled dictionary', () => {
     expect([APP_VERSION, tauriConf().version, lock.version, lock.packages[''].version, cargoToml, cargoLock]).toEqual(Array(6).fill('1.3.2'));
   });
 
-  it('bundles the dictionary, both llama-server builds, and every notice beside the app (Task 14)', () => {
+  it('bundles the dictionary, the Hindi conversion model, both llama-server builds, and every notice beside the app (Task 14)', () => {
     expect(tauriConf().bundle.resources).toEqual({
       '../resources/dictionary/oewn.json.gz': 'dictionary/oewn.json.gz',
+      '../resources/xlit/xlit-encoder.onnx': 'xlit/xlit-encoder.onnx',
+      '../resources/xlit/xlit-decoder.onnx': 'xlit/xlit-decoder.onnx',
+      '../resources/xlit/xlit-vocab.json': 'xlit/xlit-vocab.json',
       'binaries/llama/*': 'llama/',
       'binaries/vulkan/*': 'llama/vulkan/',
       '../LICENSE': 'LICENSE.txt',
@@ -111,6 +116,7 @@ describe('app version and bundled dictionary', () => {
       '../resources/i18n/ATTRIBUTION.md': 'notices/interface-text.md',
       '../resources/harper/ATTRIBUTION.md': 'notices/harper.md',
       '../resources/llama/ATTRIBUTION.md': 'notices/llama-cpp.md',
+      '../resources/xlit/ATTRIBUTION.md': 'notices/hindi-conversion.md',
       '../resources/notices/THIRD-PARTY-NOTICES.txt': 'notices/THIRD-PARTY-NOTICES.txt',
     });
   });

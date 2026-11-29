@@ -19,6 +19,7 @@ beforeEach(() => {
   put('assets/index-abc.js', 'app');
   put('assets/harper_wasm_bg-def.wasm', 'wasm');
   put('dictionary/oewn.json.gz', 'words');
+  put('xlit/xlit-encoder.onnx', 'model');
   put('icons/icon-512.png', 'png');
   put('manifest.webmanifest', '{}');
   // From an earlier build: never listed (the browser updates sw.js itself; precache.json is rewritten).
@@ -37,6 +38,7 @@ describe('the precache list', () => {
       'icons/icon-512.png',
       'index.html',
       'manifest.webmanifest',
+      'xlit/xlit-encoder.onnx',
     ]);
   });
 
@@ -48,11 +50,11 @@ describe('the precache list', () => {
   });
 
   // Task 7 fix: the loading screen already downloads the wasm; precaching it at install downloaded it a second time.
-  it('leaves the wasm and the dictionary out of the install-time list; the worker caches them on first use', async () => {
+  it('leaves the wasm, the dictionary and the Hindi model out of the install-time list; the worker caches them on first use', async () => {
     await writePrecache(dir);
     const written = JSON.parse(readFileSync(join(dir, 'precache.json'), 'utf8'));
     expect(written.files).toEqual(['assets/index-abc.js', 'icons/icon-512.png', 'index.html', 'manifest.webmanifest']);
-    expect(written.onFirstUse).toEqual(['assets/harper_wasm_bg-def.wasm', 'dictionary/oewn.json.gz']);
+    expect(written.onFirstUse).toEqual(['assets/harper_wasm_bg-def.wasm', 'dictionary/oewn.json.gz', 'xlit/xlit-encoder.onnx']);
   });
 
   it('a changed wasm still gives a new build id', async () => {

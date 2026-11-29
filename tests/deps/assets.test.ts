@@ -7,6 +7,7 @@ import { checkLicence } from '../../scripts/deps/licences';
 import { PINNED_SHA256 as DICTIONARY_SHA } from '../../scripts/build-dictionary';
 import { PINNED_SHA256 as FREQUENCY_SHA } from '../../scripts/build-frequency';
 import { PINNED_SHA256 as ROMANISED_SHA } from '../../scripts/build-romanised';
+import { XLIT_FILES } from '../../src/ui/xlit/workerXlitModel';
 
 const ROOT = path.resolve(__dirname, '../..');
 const sha256File = (file: string) => createHash('sha256').update(fs.readFileSync(path.join(ROOT, file))).digest('hex');
@@ -27,6 +28,7 @@ describe('deps/assets.json', () => {
       'llama-server:pinned',
       'llama-server-vulkan:pinned',
       'vc-runtime:pinned',
+      'xlit-hi:pinned',
     ]);
   });
 
@@ -83,6 +85,14 @@ describe('deps/assets.json', () => {
     expect(llama.version).toBe('b11727');
     expect(llama.files![main]).toBe(llama.sha256);
     for (const hash of Object.values(llama.files!)) expect(hash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  // #42: three committed files, and the app checks the same hashes before it loads them.
+  it('xlit-hi: pins the IndicXlit v1.0 zip and each committed file, with the hashes the app checks', () => {
+    const xlit = ASSETS.find((a) => a.id === 'xlit-hi')!;
+    expect(xlit.sha256).toBe('31dabc448c14dfac03015763d35cc4c895d8ee2b831fe23c64a5c5aea4f169ca');
+    for (const [name, hash] of Object.entries(xlit.files!)) expect(sha256File(`resources/xlit/${name}`)).toBe(hash);
+    expect(Object.fromEntries(Object.values(XLIT_FILES).map((f) => [f.name, f.sha256]))).toEqual(xlit.files);
   });
 
   it('refuses an unknown asset', () => {

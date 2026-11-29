@@ -37,6 +37,9 @@
     },
     "resources": {
       "../resources/dictionary/oewn.json.gz": "dictionary/oewn.json.gz",
+      "../resources/xlit/xlit-encoder.onnx": "xlit/xlit-encoder.onnx",
+      "../resources/xlit/xlit-decoder.onnx": "xlit/xlit-decoder.onnx",
+      "../resources/xlit/xlit-vocab.json": "xlit/xlit-vocab.json",
       "binaries/llama/*": "llama/",
       "binaries/vulkan/*": "llama/vulkan/",
       "../LICENSE": "LICENSE.txt",
@@ -49,6 +52,7 @@
       "../resources/i18n/ATTRIBUTION.md": "notices/interface-text.md",
       "../resources/harper/ATTRIBUTION.md": "notices/harper.md",
       "../resources/llama/ATTRIBUTION.md": "notices/llama-cpp.md",
+      "../resources/xlit/ATTRIBUTION.md": "notices/hindi-conversion.md",
       "../resources/notices/THIRD-PARTY-NOTICES.txt": "notices/THIRD-PARTY-NOTICES.txt"
     },
     "icon": [

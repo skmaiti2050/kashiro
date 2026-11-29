@@ -29,18 +29,28 @@ function webPlatform(): Plugin {
   };
 }
 
-const DICTIONARY = fileURLToPath(new URL("./resources/dictionary/oewn.json.gz", import.meta.url));
+/** Resource files the web site serves itself, by their path under the base and under resources/. */
+const WEB_RESOURCES = [
+  "dictionary/oewn.json.gz",
+  "xlit/xlit-encoder.onnx",
+  "xlit/xlit-decoder.onnx",
+  "xlit/xlit-vocab.json",
+];
 
 /**
- * Word lookup's dictionary in the web build, at <base>dictionary/oewn.json.gz: the site serves it itself, never a
- * CDN (src/ui/platform-web/dictionary.ts fetches it). The desktop app reads it as a Tauri resource instead.
+ * Word lookup's dictionary and the Convert to Hindi model in the web build, at <base>dictionary/… and <base>xlit/…:
+ * the site serves them itself, never a CDN (src/ui/platform-web/dictionary.ts and xlitModel.ts fetch them). The
+ * desktop app reads them as Tauri resources instead.
  */
-function webDictionary(): Plugin {
+function webResources(): Plugin {
   return {
-    name: "kashiro-web-dictionary",
+    name: "kashiro-web-resources",
     apply: "build",
     async generateBundle() {
-      this.emitFile({ type: "asset", fileName: "dictionary/oewn.json.gz", source: await readFile(DICTIONARY) });
+      for (const fileName of WEB_RESOURCES) {
+        const source = await readFile(fileURLToPath(new URL(`./resources/${fileName}`, import.meta.url)));
+        this.emitFile({ type: "asset", fileName, source });
+      }
     },
   };
 }
@@ -50,7 +60,7 @@ const webBase = process.env.KASHIRO_WEB_BASE ?? "/kashiro/";
 const ICONS = fileURLToPath(new URL("./src-tauri/icons", import.meta.url));
 
 export default defineConfig(() => ({
-  plugins: web ? [webPlatform(), webDictionary(), webIcons(ICONS), webPageHead(webBase), react()] : [react()],
+  plugins: web ? [webPlatform(), webResources(), webIcons(ICONS), webPageHead(webBase), react()] : [react()],
   base: web ? webBase : "/",
   // The web app's manifest (start_url and scope are relative to it, so they follow the base path).
   publicDir: web ? "public-web" : "public",

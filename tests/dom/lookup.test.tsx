@@ -250,7 +250,7 @@ describe('About', () => {
     expect(within(dialog).getByText(/Your writing stays on this PC\./)).toBeTruthy();
     const notices = dialog.querySelector('.notices')!;
     expect(notices.getAttribute('lang')).toBe('en');
-    expect(within(notices as HTMLElement).getAllByRole('button')).toHaveLength(8);
+    expect(within(notices as HTMLElement).getAllByRole('button')).toHaveLength(9);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Open English WordNet (word lookup)' }));
     expect(dialog.querySelector('.notices')!.textContent).toContain('Creative Commons Attribution 4.0 International License');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Back to the list' }));
