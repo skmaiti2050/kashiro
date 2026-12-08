@@ -6,7 +6,7 @@ import { describe, it, expect, beforeAll, vi, afterEach } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { EditorView } from '@codemirror/view';
 import { createTranslator } from '@/ui/i18n/translator';
-import { makeController as makeHarnessController, noFiles, warmLinter } from './harness';
+import { makeController, noFiles, warmLinter } from './harness';
 import type { Settings } from '@/ui/state/settings';
 import { english } from '../ui/english';
 import { chooseFromMore, openAndWait, renderShell, reviewPanel, settingsTab } from './shell';
@@ -19,7 +19,7 @@ vi.mock('@/ui/platform/settings', async () => (await import('./platformMocks')).
 beforeAll(warmLinter);
 
 // These tests are about text no engine checks. Hindi now has an engine, so it stands in as unchecked text here.
-const makeController = (settings: Partial<Settings> = {}) => makeHarnessController(settings, noFiles, undefined, undefined, { scriptEngines: new Map() });
+const makeUncheckedController = (settings: Partial<Settings> = {}) => makeController(settings, noFiles, undefined, undefined, { scriptEngines: new Map() });
 afterEach(() => vi.restoreAllMocks());
 
 const ENGLISH = 'The cat sat on the mat.';
@@ -32,7 +32,7 @@ const markers = () => [...document.querySelectorAll<HTMLElement>('.cm-not-checke
 
 describe('the "Not checked" marker beside a paragraph that was set aside', () => {
   it('each Hindi or Bengali paragraph has a quiet visual-only "Not checked" label; the English one has none', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(MIXED_DOCUMENT));
     expect(markers().map((m) => m.textContent)).toEqual(['Not checked', 'Not checked']);
@@ -46,7 +46,7 @@ describe('the "Not checked" marker beside a paragraph that was set aside', () =>
   });
 
   it('the completion announcement says text in other scripts was not checked, also when only some paragraphs were', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(`${ENGLISH} We will meet again next week.\n\n${HINDI}`));
     expect(english(controller.getState().announcement!.message)).toBe(
@@ -55,7 +55,7 @@ describe('the "Not checked" marker beside a paragraph that was set aside', () =>
   });
 
   it('sits before its paragraph and is no part of the text: the document, its offsets and the copied text are unchanged', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(MIXED_DOCUMENT));
     const view = EditorView.findFromDOM(document.querySelector<HTMLElement>('.cm-editor')!)!;
@@ -67,14 +67,14 @@ describe('the "Not checked" marker beside a paragraph that was set aside', () =>
   });
 
   it('a document in English alone has none', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(`${ENGLISH}\n\nWe will meet again next week.`));
     expect(markers()).toEqual([]);
   });
 
   it('follows an edit: a paragraph turned into English loses its marker', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(`${ENGLISH}\n\n${HINDI}`));
     expect(markers()).toHaveLength(1);
@@ -88,7 +88,7 @@ const shownLine = () => document.querySelector<HTMLElement>('aside.review p[aria
 
 describe('"Show next" outlines and names the place it moves to', () => {
   it('Show next outlines the place it moves to, like a card', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(MIXED_DOCUMENT));
     const next = within(reviewPanel()).getByRole('button', { name: 'Show next' });
@@ -99,7 +99,7 @@ describe('"Show next" outlines and names the place it moves to', () => {
   });
 
   it('Show next names the place: "1 of 2" and its text, and wraps to 1 after the last', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(MIXED_DOCUMENT));
     // Mounted and empty before the first press: a live region inserted already holding text is often not announced.
@@ -114,7 +114,7 @@ describe('"Show next" outlines and names the place it moves to', () => {
   });
 
   it('the live line is already in the page before the first press, and the same element then holds "1 of 2…"', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(MIXED_DOCUMENT));
     const live = document.querySelector<HTMLElement>('aside.review p[aria-live="polite"]');
@@ -128,7 +128,7 @@ describe('"Show next" outlines and names the place it moves to', () => {
   it('a long passage is shortened in the panel line', async () => {
     const long = 'यह एक छोटा सा परीक्षण है जो बहुत लंबा लिखा गया है ताकि कट जाए।';
     expect(long.length).toBeGreaterThan(40);
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(`${ENGLISH}\n\n${long}`));
     act(() => fireEvent.click(within(reviewPanel()).getByRole('button', { name: 'Show next' })));
@@ -136,7 +136,7 @@ describe('"Show next" outlines and names the place it moves to', () => {
   });
 
   it('after an edit above it, the outline still covers the passage', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(MIXED_DOCUMENT));
     const view = EditorView.findFromDOM(document.querySelector<HTMLElement>('.cm-editor')!)!;
@@ -151,7 +151,7 @@ describe('"Show next" outlines and names the place it moves to', () => {
   });
 
   it('the line goes when the user moves to another card, whose ring replaces the place’s', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(`I recieve the mail. We will meet teh next week.\n\n${HINDI}`));
     const slot = () => reviewPanel().querySelector<HTMLElement>('.card-slot')!.getAttribute('aria-label');
@@ -167,7 +167,7 @@ describe('"Show next" outlines and names the place it moves to', () => {
 
   it('after a re-check that keeps the count but replaces the place, the line is gone, not pointing at the new one', async () => {
     const SECOND = 'फिर मिलेंगे, यह बात पक्की है।';
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(`${ENGLISH} We will meet again next week.\n\n${HINDI}\n\nWe will meet again soon.`));
     act(() => fireEvent.click(within(reviewPanel()).getByRole('button', { name: 'Show next' })));
@@ -197,7 +197,7 @@ describe('"Show next" outlines and names the place it moves to', () => {
 describe('the review panel counts the paragraphs that were not checked', () => {
   it('says how many, and "Show next" moves to each one in turn and wraps', async () => {
     const scrolled = vi.spyOn(EditorView, 'scrollIntoView');
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(MIXED_DOCUMENT));
     const panel = within(reviewPanel());
@@ -210,14 +210,14 @@ describe('the review panel counts the paragraphs that were not checked', () => {
   });
 
   it('says it in the singular for one paragraph', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(`${ENGLISH} We will meet again next week.\n\n${HINDI}`));
     expect(within(reviewPanel()).getByText("1 paragraph isn't in English and was not checked.")).toBeTruthy();
   });
 
   it('a document that is mostly another script never gets the all-clear, and the count stays under it', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(`${HINDI}\n\n${BENGALI}`));
     const panel = within(reviewPanel());
@@ -227,7 +227,7 @@ describe('the review panel counts the paragraphs that were not checked', () => {
   });
 
   it('shows nothing, and no button, when every paragraph was checked', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(ENGLISH));
     expect(within(reviewPanel()).queryByRole('button', { name: 'Show next' })).toBeNull();
@@ -243,7 +243,7 @@ const passageMarks = () => [...document.querySelectorAll<HTMLElement>('.cm-not-c
 
 describe('a dotted underline under a passage that was not checked (#29)', () => {
   it('marks the other-script word with a quiet underline and a title, unlike the wavy flags', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(WITH_PASSAGE));
     const [mark, ...rest] = passageMarks();
@@ -254,7 +254,7 @@ describe('a dotted underline under a passage that was not checked (#29)', () => 
   });
 
   it('marks a sentence in another language too', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(WITH_FRENCH));
     // Other marks (a flag inside the sentence) may split the underline into pieces.
@@ -262,7 +262,7 @@ describe('a dotted underline under a passage that was not checked (#29)', () => 
   });
 
   it('is no part of the text: the document and the editor text are unchanged', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(WITH_PASSAGE));
     const view = EditorView.findFromDOM(document.querySelector<HTMLElement>('.cm-editor')!)!;
@@ -271,7 +271,7 @@ describe('a dotted underline under a passage that was not checked (#29)', () => 
   });
 
   it('keeps the English flags around it, and follows an edit that removes the word', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText('She said नमस्ते and left teh room.'));
     expect(document.querySelectorAll('.cm-pending').length).toBeGreaterThan(0);
@@ -283,7 +283,7 @@ describe('a dotted underline under a passage that was not checked (#29)', () => 
 
 describe('the panel counts passages that were not checked (#29)', () => {
   it('passages only: says so, and the heading says the English text is clear', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(WITH_PASSAGE));
     const panel = within(reviewPanel());
@@ -292,21 +292,21 @@ describe('the panel counts passages that were not checked (#29)', () => {
   });
 
   it('says it in the plural', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(`${WITH_PASSAGE} ${WITH_FRENCH}`));
     expect(within(reviewPanel()).getByText("2 passages aren't in English and were not checked.")).toBeTruthy();
   });
 
   it('paragraphs and passages together make one line', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(PASSAGE_AND_HINDI));
     expect(within(reviewPanel()).getByText("1 paragraph and 1 passage aren't in English and were not checked.")).toBeTruthy();
   });
 
   it('set-aside paragraphs only: the heading is the all-clear in the English text, with the existing line', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(`${ENGLISH} We will meet again next week.\n\n${HINDI}`));
     const panel = within(reviewPanel());
@@ -316,7 +316,7 @@ describe('the panel counts passages that were not checked (#29)', () => {
 
   it('"Show next" steps through paragraphs and passages in document order, to the passage itself, and wraps', async () => {
     const scrolled = vi.spyOn(EditorView, 'scrollIntoView');
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     const text = PASSAGE_AND_HINDI;
     await openAndWait(controller, () => controller.openText(text));
@@ -329,7 +329,7 @@ describe('the panel counts passages that were not checked (#29)', () => {
   });
 
   it('a document that is mostly another script keeps the "English only" heading', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(`${HINDI}\n\n${BENGALI}`));
     const panel = within(reviewPanel());
@@ -338,7 +338,7 @@ describe('the panel counts passages that were not checked (#29)', () => {
   });
 
   it('a document of one script-free line has no count and no "Show next"', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(ENGLISH));
     const panel = within(reviewPanel());
@@ -349,7 +349,7 @@ describe('the panel counts passages that were not checked (#29)', () => {
 
 describe('what the completion announcement says was not checked (#29)', () => {
   it('a passage in an English paragraph: "Some text isn\'t in English and was not checked."', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(WITH_PASSAGE));
     expect(english(controller.getState().announcement!.message)).toBe(
@@ -358,14 +358,14 @@ describe('what the completion announcement says was not checked (#29)', () => {
   });
 
   it('an emoji-only document: "nothing to check, no English words"', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText('🎉🎉'));
     expect(english(controller.getState().announcement!.message)).toBe('Check finished: nothing to check, no English words.');
   });
 
   it('an empty document says "Nothing to check: no English words" in the panel', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(''));
     expect(within(reviewPanel()).getByRole('heading', { name: 'Nothing to check: no English words' })).toBeTruthy();
@@ -374,7 +374,7 @@ describe('what the completion announcement says was not checked (#29)', () => {
 
 describe('the passage underline after an accepted edit earlier in the paragraph (#29)', () => {
   it('still sits on the passage text', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(`We recieved ${PASSAGE_WORD} and left.`));
     const typo = controller.getState().session!.candidates().find((c) => c.original === 'recieved')!;
@@ -386,7 +386,7 @@ describe('the passage underline after an accepted edit earlier in the paragraph 
 
 describe('the interface says English proofreading', () => {
   it('the toolbar chip reads "English proofreading" and keeps the variant menu', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(ENGLISH));
     const chip = screen.getByRole('toolbar').querySelector<HTMLElement>('.chip')!;
@@ -395,7 +395,7 @@ describe('the interface says English proofreading', () => {
   });
 
   it('Settings › Language says proofreading is English only', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     chooseFromMore('Settings');
     settingsTab('Language');
@@ -403,7 +403,7 @@ describe('the interface says English proofreading', () => {
   });
 
   it('About says Kashiro proofreads English and shows other scripts unchecked', async () => {
-    const { controller } = makeController();
+    const { controller } = makeUncheckedController();
     renderShell(controller);
     chooseFromMore('About');
     // The dialog loads on demand.
@@ -428,7 +428,7 @@ describe.each(['hi', 'bn'] as const)('in %s', (language) => {
 
   it('the passage underline, its title, the headings and the lines render in the UI language', async () => {
     cleanup();
-    const { controller } = makeController({ uiLanguage: language });
+    const { controller } = makeUncheckedController({ uiLanguage: language });
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(PASSAGE_AND_HINDI));
     expect(passageMarks()[0].getAttribute('title')).toBe(own.t('doc.passageNotChecked'));
@@ -439,7 +439,7 @@ describe.each(['hi', 'bn'] as const)('in %s', (language) => {
 
   it('the marker, the panel line and its button render in the UI language', async () => {
     cleanup();
-    const { controller } = makeController({ uiLanguage: language });
+    const { controller } = makeUncheckedController({ uiLanguage: language });
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(MIXED_DOCUMENT));
     expect(markers().map((m) => m.textContent)).toEqual([own.t('doc.notChecked'), own.t('doc.notChecked')]);

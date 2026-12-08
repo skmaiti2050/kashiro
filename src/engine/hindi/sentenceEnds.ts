@@ -1,5 +1,5 @@
 import type { Candidate, Paragraph, Span } from '../types';
-import { clearMajority } from './majority';
+import { clearMajority, countBy } from './majority';
 import { hindiCandidate, overlapsAny } from './candidate';
 import { DEVANAGARI_LETTER, HINDI_ABBREVIATIONS } from './wordLists';
 
@@ -14,6 +14,14 @@ interface EndMark {
   mark: string;
 }
 
+// Longer than any abbreviation, so a short look back is enough.
+const ABBREVIATION_LOOKBACK = 12;
+
+function followsAbbreviation(text: string, dot: number): boolean {
+  const word = TRAILING_WORD.exec(text.slice(Math.max(0, dot - ABBREVIATION_LOOKBACK), dot))?.[0].normalize('NFC');
+  return word !== undefined && HINDI_ABBREVIATIONS.has(word);
+}
+
 function collectEndMarks(paras: readonly Paragraph[], locked: ReadonlyMap<number, Span[]>): EndMark[] {
   const marks: EndMark[] = [];
   for (const p of paras) {
@@ -21,8 +29,7 @@ function collectEndMarks(paras: readonly Paragraph[], locked: ReadonlyMap<number
       const start = m.index!;
       const span = { start, end: start + 1 };
       if (overlapsAny(span, locked.get(p.id))) continue;
-      const word = TRAILING_WORD.exec(p.text.slice(0, start))?.[0].normalize('NFC');
-      if (m[0] === '.' && word && HINDI_ABBREVIATIONS.has(word)) continue;
+      if (m[0] === '.' && followsAbbreviation(p.text, start)) continue;
       marks.push({ p, span, mark: m[0] });
     }
   }
@@ -32,8 +39,7 @@ function collectEndMarks(paras: readonly Paragraph[], locked: ReadonlyMap<number
 /** When a document clearly ends its sentences one way (। or .), flag each sentence that ends the other way. */
 export function findSentenceEndMix(paras: readonly Paragraph[], locked: ReadonlyMap<number, Span[]>): Candidate[] {
   const marks = collectEndMarks(paras, locked);
-  const counts = new Map<string, number>();
-  for (const { mark } of marks) counts.set(mark, (counts.get(mark) ?? 0) + 1);
+  const counts = countBy(marks.map(({ mark }) => mark));
   const majority = clearMajority(counts);
   if (!majority) return [];
   const minority = majority === '।' ? '.' : '।';

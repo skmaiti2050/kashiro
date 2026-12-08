@@ -1,9 +1,8 @@
 import type { Candidate, Paragraph, Span } from '../types';
 import { hindiCandidate, overlapsAny } from './candidate';
-import { clearMajority } from './majority';
+import { clearMajority, countBy } from './majority';
 import { variantKey } from './variants';
 import { DEVANAGARI_WORD, DIFFERENT_WORDS } from './wordLists';
-
 
 interface Occurrence {
   p: Paragraph;
@@ -33,8 +32,7 @@ const timesPhrase = (n: number) => `${n} ${n === 1 ? 'time' : 'times'}`;
 export function findVariantMix(paras: readonly Paragraph[], locked: ReadonlyMap<number, Span[]>): Candidate[] {
   const found: Candidate[] = [];
   for (const occurrences of collectWords(paras, locked).values()) {
-    const counts = new Map<string, number>();
-    for (const { spelling } of occurrences) counts.set(spelling, (counts.get(spelling) ?? 0) + 1);
+    const counts = countBy(occurrences.map(({ spelling }) => spelling));
     const majority = clearMajority(counts);
     if (!majority) continue;
     for (const { p, span, spelling } of occurrences) {

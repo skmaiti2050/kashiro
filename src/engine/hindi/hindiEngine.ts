@@ -1,5 +1,5 @@
 import type { LanguageEngine } from '../languageEngine';
-import { byPosition } from '../sessionTypes';
+import { byPosition, overlaps } from '../sessionTypes';
 import type { Candidate } from '../types';
 import { findDandaSlips } from './dandaSpacing';
 import { findDoubledWords } from './doubledWords';
@@ -37,7 +37,7 @@ export function createHindiEngine(): LanguageEngine {
 function dropOverlaps(candidates: Candidate[]): Candidate[] {
   const kept: Candidate[] = [];
   for (const c of candidates) {
-    const clash = kept.some((k) => k.paraId === c.paraId && c.span.start < k.span.end && k.span.start < c.span.end);
+    const clash = kept.some((k) => k.paraId === c.paraId && overlaps(c.span, k.span));
     if (!clash) kept.push(c);
   }
   return kept;

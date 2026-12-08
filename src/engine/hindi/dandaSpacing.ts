@@ -1,3 +1,4 @@
+import { overlaps } from '../sessionTypes';
 import type { Candidate, Paragraph, Span } from '../types';
 import { hindiCandidate, overlapsAny } from './candidate';
 import { DEVANAGARI_LETTER } from './wordLists';
@@ -16,7 +17,7 @@ export function findDandaSlips(p: Paragraph, locked: readonly Span[] | undefined
   // A spot gets one fix: a candidate overlapping an earlier one is dropped, so the double-danda rule goes first.
   const add = (match: RegExpMatchArray, replacements: string[], message: string) => {
     const span = { start: match.index!, end: match.index! + match[0].length };
-    if (overlapsAny(span, locked) || overlapsAny(span, found.map((c) => c.span))) return;
+    if (overlapsAny(span, locked) || found.some((c) => overlaps(span, c.span))) return;
     found.push(hindiCandidate(p, span, replacements, 'Punctuation', message));
   };
 
