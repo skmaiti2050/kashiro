@@ -39,7 +39,7 @@ describe('findDandaSlips', () => {
     expect(c.message).toBe('Two । in a row: use ॥ for a verse end, or one ।.');
   });
 
-  it.each(['है।।।', '।  श्लोक', 'है। वह', 'है।\nवह', 'see https://x.in/a ।b'])('does not flag %j', (text) => {
+  it.each(['है।।।', '।  श्लोक', 'है। वह', 'है।\nवह', 'see https://x.in/a ।b', 'धर्मक्षेत्रे कुरुक्षेत्रे ॥ १ ॥', 'धर्मक्षेत्रे कुरुक्षेत्रे ॥ 1 ॥'])('does not flag %j', (text) => {
     expect(findDandaSlips(para(text), undefined)).toEqual([]);
   });
 
@@ -48,5 +48,17 @@ describe('findDandaSlips', () => {
     expect(findDandaSlips(para('है।वह'), [{ start: 2, end: 3 }])).toEqual([]);
     expect(findDandaSlips(para('है ।'), [{ start: 2, end: 3 }])).toEqual([]);
     expect(findDandaSlips(para('है।।'), [{ start: 3, end: 4 }])).toEqual([]);
+  });
+
+  it('gives overlapping slips one fix', () => {
+    expect(findDandaSlips(para('है ।।'), undefined).map((c) => [c.span, c.replacements])).toEqual([[{ start: 3, end: 5 }, ['॥', '।']]]);
+    expect(findDandaSlips(para('है।।वह'), undefined).map((c) => [c.span, c.replacements])).toEqual([[{ start: 2, end: 4 }, ['॥', '।']]]);
+    expect(findDandaSlips(para('है ॥वह'), undefined).map((c) => [c.span, c.replacements])).toEqual([[{ start: 2, end: 4 }, ['॥']]]);
+  });
+
+  it('skips a danda inside a locked URL', () => {
+    const text = 'देखें https://x.in/aक।ख आज';
+    expect(findDandaSlips(para(text), undefined)).toHaveLength(1);
+    expect(findDandaSlips(para(text), [{ start: 6, end: 23 }])).toEqual([]);
   });
 });
