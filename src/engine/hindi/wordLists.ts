@@ -10,3 +10,7 @@ export const NEVER_DOUBLED: ReadonlySet<string> = new Set([
 // Abbreviations whose full stop is not a sentence end ("डॉ. शर्मा").
 // Provisional pending native review (#3).
 export const HINDI_ABBREVIATIONS: ReadonlySet<string> = new Set(['डॉ', 'प्रो', 'श्री', 'सं', 'पृ', 'ई']);
+
+// Spellings that look like variants but are different words; never grouped.
+// Provisional pending native review (#3).
+export const DIFFERENT_WORDS: ReadonlySet<string> = new Set(['ज़रा', 'जरा', 'फ़न', 'फन', 'ख़ाना', 'खाना', 'हँस', 'हंस']);

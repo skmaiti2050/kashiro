@@ -3,7 +3,9 @@ import { byPosition } from '../sessionTypes';
 import type { Candidate } from '../types';
 import { findDandaSlips } from './dandaSpacing';
 import { findDoubledWords } from './doubledWords';
+import { findDigitMix } from './digitMix';
 import { findSentenceEndMix } from './sentenceEnds';
+import { findVariantMix } from './variantMix';
 
 /** The dictionary-free Hindi engine (#1). Rule files are added to `check` task by task. */
 export function createHindiEngine(): LanguageEngine {
@@ -24,6 +26,7 @@ export function createHindiEngine(): LanguageEngine {
         found.push(...findDandaSlips(p, locked), ...findDoubledWords(p, locked));
       }
       found.push(...findSentenceEndMix(paras, shared.locked));
+      found.push(...findVariantMix(paras, shared.locked), ...findDigitMix(paras, shared.locked));
       return { found: dropOverlaps(found).sort(byPosition), uncheckedParagraphs: [] };
     },
     addWords: async () => {},
