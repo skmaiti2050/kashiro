@@ -2,7 +2,7 @@ import { findLockedSpans } from '../factLock';
 import { sentenceSpans } from '../sentences';
 import { wordsOf } from '../words';
 import { guardWordsFor } from './guardWords';
-import { switchesVariant } from './spellingVariants';
+import { switchesVariant } from '../hindi/variants';
 
 export type GuardReason =
   | 'not one sentence'

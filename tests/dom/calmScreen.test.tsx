@@ -129,7 +129,8 @@ describe('done state', () => {
     ['Gujarati', 'અમે ગઈકાલે બજારમાં ગયા હતા.'],
     ['Urdu', 'ہم کل بازار گئے تھے۔'],
   ])('a %s document never gets the all-clear: it says only English was checked (review #4, F3 re-review M1)', async (_name, text) => {
-    const { controller } = makeController();
+    // An empty registry: Hindi has an engine now, and this test is about text no engine checks.
+    const { controller } = makeController({}, noFiles, undefined, undefined, { scriptEngines: new Map() });
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(text));
     expect(controller.getState().session!.rankedDecisionCount()).toBe(0);

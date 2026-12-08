@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { switchesVariant, variantKey } from '@/engine/llm/spellingVariants';
+import { switchesVariant, variantKey } from '@/engine/hindi/variants';
 
 describe('variantKey', () => {
   it('folds न् before a consonant into anusvara', () => {

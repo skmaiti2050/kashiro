@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { CheckSession } from '@/engine/session';
-import { makeController, warmLinter } from './harness';
+import { makeController, noFiles, warmLinter } from './harness';
 import { installSpeech, LOCAL_VOICE, openAndWait, renderShell, reviewPanel, settingsTab } from './shell';
 import { english } from '../ui/english';
 import { devanagariEngines, fakeEngine } from '../fixtures/fakeEngines';
@@ -75,7 +75,8 @@ describe('a document the Hindi engine proofreads', () => {
 
 describe('an English document', () => {
   it('with one Hindi paragraph keeps today\'s wording', async () => {
-    const { controller } = makeController();
+    // An empty registry: Hindi has an engine now, so "not checked" needs a document no engine takes.
+    const { controller } = makeController({}, noFiles, undefined, undefined, { scriptEngines: new Map() });
     renderShell(controller);
     await openAndWait(controller, () => controller.openText(`The cat sat on the mat.\n\nWe met on Monday.\n\n${HINDI}`));
     const panel = within(reviewPanel());

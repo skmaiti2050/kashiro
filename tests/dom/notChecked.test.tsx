@@ -6,7 +6,8 @@ import { describe, it, expect, beforeAll, vi, afterEach } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { EditorView } from '@codemirror/view';
 import { createTranslator } from '@/ui/i18n/translator';
-import { makeController, warmLinter } from './harness';
+import { makeController as makeHarnessController, noFiles, warmLinter } from './harness';
+import type { Settings } from '@/ui/state/settings';
 import { english } from '../ui/english';
 import { chooseFromMore, openAndWait, renderShell, reviewPanel, settingsTab } from './shell';
 
@@ -16,6 +17,9 @@ vi.mock('@/ui/platform/linter', async () => (await import('./platformMocks')).pl
 vi.mock('@/ui/platform/settings', async () => (await import('./platformMocks')).platformSettings);
 
 beforeAll(warmLinter);
+
+// These tests are about text no engine checks. Hindi now has an engine, so it stands in as unchecked text here.
+const makeController = (settings: Partial<Settings> = {}) => makeHarnessController(settings, noFiles, undefined, undefined, { scriptEngines: new Map() });
 afterEach(() => vi.restoreAllMocks());
 
 const ENGLISH = 'The cat sat on the mat.';
