@@ -27,7 +27,7 @@ export function findSharedText(
   const otherParas = paras.filter((p) => !englishParagraphIds.has(p.id));
   const others = findLockedText(otherParas, language);
   // Harper skips fenced code as Markdown; the other engines have no parser, so the fence is locked for them.
-  for (const p of otherParas) others.locked.set(p.id, [...others.locked.get(p.id)!, ...fencedCodeSpans(p.text)]);
+  for (const p of otherParas) others.locked.set(p.id, [...others.locked.get(p.id) ?? [], ...fencedCodeSpans(p.text)]);
   const locked = mergeMaps(english.locked, others.locked);
   const commands = {
     surely: mergeMaps(english.commands.surely, others.commands.surely),

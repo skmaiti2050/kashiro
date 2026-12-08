@@ -7,7 +7,7 @@ import { findDigitMix } from './digitMix';
 import { findSentenceEndMix } from './sentenceEnds';
 import { findVariantMix } from './variantMix';
 
-/** The dictionary-free Hindi engine (#1). Rule files are added to `check` task by task. */
+/** The dictionary-free Hindi engine (#1). */
 export function createHindiEngine(): LanguageEngine {
   return {
     capabilities: {

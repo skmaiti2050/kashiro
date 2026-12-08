@@ -18,7 +18,9 @@ interface NumberUse {
 
 // A lock the number does not fill exactly (a URL, a code) means the digits are not prose.
 function isPlainProse(span: Span, locks: readonly Span[] | undefined): boolean {
-  return (locks ?? []).every((lock) => (lock.start >= span.end || span.start >= lock.end) || (lock.start === span.start && lock.end === span.end));
+  const isOutside = (lock: Span) => lock.start >= span.end || span.start >= lock.end;
+  const fillsNumber = (lock: Span) => lock.start === span.start && lock.end === span.end;
+  return (locks ?? []).every((lock) => isOutside(lock) || fillsNumber(lock));
 }
 
 function convert(text: string, to: Digits): string {

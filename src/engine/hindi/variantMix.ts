@@ -19,7 +19,9 @@ function collectWords(paras: readonly Paragraph[], locked: ReadonlyMap<number, S
       const spelling = m[0].normalize('NFC');
       if (DIFFERENT_WORDS.has(spelling) || overlapsAny(span, locked.get(p.id))) continue;
       const key = variantKey(spelling);
-      groups.set(key, [...(groups.get(key) ?? []), { p, span, spelling }]);
+      const group = groups.get(key);
+      if (group) group.push({ p, span, spelling });
+      else groups.set(key, [{ p, span, spelling }]);
     }
   }
   return groups;
