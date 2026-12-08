@@ -3,7 +3,6 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { CheckSession } from '@/engine/session';
 import { createLinter, type RulesLinter } from '@/engine/linter';
 import { createScriptEngines } from '@/engine/scriptEngines';
-import { SIMPLE_FIXES_ID } from '@/engine/decisions';
 import { acceptAllRules } from '../../../cli/run';
 import type { CheckOptions } from '@/engine/sessionTypes';
 
@@ -18,7 +17,7 @@ const start = (texts: string[], scriptEngines = createScriptEngines()) =>
 const textsOf = (s: CheckSession) => s.paragraphs().map((p) => p.text);
 
 describe('a Hindi document in a session', () => {
-  it('offers a stray-space danda for review: review tier, unticked, text unchanged until a click', async () => {
+  it('offers a stray-space danda for review: review tier, never starts ticked on any card, text unchanged without a click', async () => {
     const texts = ['वह घर गया ।', 'वह स्कूल गया।', 'वह बाज़ार गया।'];
     const s = await start(texts);
     const [c] = s.candidates().filter((x) => x.paraId === 0);
@@ -26,8 +25,9 @@ describe('a Hindi document in a session', () => {
     expect(s.tier(c.id)).toBe('review');
     const card = s.decisions().top.concat(s.decisions().more).find((d) => d.candidateIds.includes(c.id))!;
     expect(card).toBeDefined();
-    // Its own card (nothing ticked), or on the simple-fixes card but unticked: never ticked for "Review and apply all".
-    if (card.id === SIMPLE_FIXES_ID) expect(card.startUnticked).toContain(c.id);
+    // Only a batch card has ticks (its members minus startUnticked); a single card is applied by its own click.
+    const startsTicked = card.kind === 'batch' && !(card.startUnticked ?? []).includes(c.id);
+    expect(startsTicked).toBe(false);
     expect(textsOf(s)).toEqual(texts);
   });
 
@@ -42,7 +42,7 @@ describe('a Hindi document in a session', () => {
     expect(s.candidates()).toEqual([]);
   });
 
-  it('a Western digit is never applied; the danda space fix is', async () => {
+  it('models an explicit accept: acceptAllRules keeps the Western digit and applies the danda space fix', async () => {
     const texts = ['कक्षा १२ में ।', 'पृष्ठ ४५', 'वर्ष २०२४', 'अध्याय 7'];
     const s = await start(texts);
     const digit = s.candidates().find((c) => c.original === '7')!;
