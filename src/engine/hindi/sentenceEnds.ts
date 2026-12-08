@@ -1,12 +1,12 @@
 import type { Candidate, Paragraph, Span } from '../types';
 import { clearMajority } from './majority';
 import { hindiCandidate, overlapsAny } from './candidate';
-import { HINDI_ABBREVIATIONS } from './wordLists';
+import { DEVANAGARI_LETTER, HINDI_ABBREVIATIONS } from './wordLists';
 
 // A danda or full stop right after Devanagari and before a space, Devanagari or the end. Example match: "है।"
-const SENTENCE_END_MARK = /(?<=[\p{sc=Deva}\p{M}])[।.](?=\s|\p{sc=Deva}|$)/gu;
+const SENTENCE_END_MARK = new RegExp(String.raw`(?<=${DEVANAGARI_LETTER})[।.](?=\s|${DEVANAGARI_LETTER}|$)`, 'gu');
 // The Devanagari word that ends a string. Example match: "डॉ"
-const TRAILING_WORD = /[\p{sc=Deva}\p{M}]+$/u;
+const TRAILING_WORD = new RegExp(String.raw`(?:${DEVANAGARI_LETTER})+$`, 'u');
 
 interface EndMark {
   p: Paragraph;

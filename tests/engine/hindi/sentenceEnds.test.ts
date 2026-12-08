@@ -41,4 +41,9 @@ describe('findSentenceEndMix', () => {
   it('stays quiet without a clear majority', () => {
     expect(findSentenceEndMix(make([...rep('वह आया।', 5), ...rep('वह गया.', 3)]), none)).toEqual([]);
   });
+
+  it('does not treat a dot between Devanagari digits as a sentence end', () => {
+    const paras = make([...rep('वह आया।', 9), 'मूल्य १.५ है।', 'कुल १२. फिर आया।']);
+    expect(findSentenceEndMix(paras, none)).toEqual([]);
+  });
 });

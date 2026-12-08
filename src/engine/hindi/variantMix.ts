@@ -2,10 +2,8 @@ import type { Candidate, Paragraph, Span } from '../types';
 import { hindiCandidate, overlapsAny } from './candidate';
 import { clearMajority } from './majority';
 import { variantKey } from './variants';
-import { DIFFERENT_WORDS } from './wordLists';
+import { DEVANAGARI_WORD, DIFFERENT_WORDS } from './wordLists';
 
-// A Devanagari word without digits (they are letters to Unicode, not words). Example match: "हिन्दी"
-const LETTER_WORD = /(?:(?![०-९])[\p{sc=Deva}\p{M}])+/gu;
 
 interface Occurrence {
   p: Paragraph;
@@ -16,7 +14,7 @@ interface Occurrence {
 function collectWords(paras: readonly Paragraph[], locked: ReadonlyMap<number, Span[]>): Map<string, Occurrence[]> {
   const groups = new Map<string, Occurrence[]>();
   for (const p of paras) {
-    for (const m of p.text.matchAll(LETTER_WORD)) {
+    for (const m of p.text.matchAll(DEVANAGARI_WORD)) {
       const span = { start: m.index!, end: m.index! + m[0].length };
       const spelling = m[0].normalize('NFC');
       if (DIFFERENT_WORDS.has(spelling) || overlapsAny(span, locked.get(p.id))) continue;

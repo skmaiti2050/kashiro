@@ -61,4 +61,9 @@ describe('findDandaSlips', () => {
     expect(findDandaSlips(para(text), undefined)).toHaveLength(1);
     expect(findDandaSlips(para(text), [{ start: 6, end: 23 }])).toEqual([]);
   });
+
+  it('leaves a verse number glued to a double danda alone', () => {
+    expect(findDandaSlips(para('धर्मक्षेत्रे कुरुक्षेत्रे ॥१॥'), undefined)).toEqual([]);
+    expect(findDandaSlips(para('है।वह'), undefined)).toHaveLength(1);
+  });
 });

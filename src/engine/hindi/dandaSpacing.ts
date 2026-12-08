@@ -1,11 +1,12 @@
 import type { Candidate, Paragraph, Span } from '../types';
 import { hindiCandidate, overlapsAny } from './candidate';
+import { DEVANAGARI_LETTER } from './wordLists';
 
 // "है ।": spaces between a Devanagari letter, mark or closing quote and a danda.
 // Not after a digit, nor before a danda followed by a verse number ("कुरुक्षेत्रे ॥ १ ॥").
-const SPACE_BEFORE_DANDA = /(?<!\p{Nd}[ \t]*)(?<=[\p{sc=Deva}\p{M}"”’)])[ \t]+([।॥])(?![ \t]*\p{Nd})/gu;
+const SPACE_BEFORE_DANDA = new RegExp(String.raw`(?<!\p{Nd}[ \t]*)(?<=${DEVANAGARI_LETTER}|["”’)])[ \t]+([।॥])(?![ \t]*\p{Nd})`, 'gu');
 // "है।वह": a danda glued to the next Devanagari word (a following danda is the double-danda rule's)
-const NO_SPACE_AFTER_DANDA = /([।॥])(?=\p{sc=Deva})/gu;
+const NO_SPACE_AFTER_DANDA = new RegExp(String.raw`([।॥])(?=${DEVANAGARI_LETTER})`, 'gu');
 // "है।।": exactly two single dandas in a row
 const DOUBLE_DANDA = /(?<!।)।।(?!।)/gu;
 

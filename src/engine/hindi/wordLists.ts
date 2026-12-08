@@ -1,5 +1,7 @@
-// A Devanagari word: letters and combining marks, never danda or digits. Example match: "में"
-export const DEVANAGARI_WORD = /[\p{sc=Deva}\p{M}]+/gu;
+// One Devanagari letter or combining mark. Digits ०-९ are Script=Devanagari to Unicode but are not letters; dandas are not Devanagari script.
+export const DEVANAGARI_LETTER = String.raw`(?![०-९])[\p{sc=Deva}\p{M}]`;
+// A Devanagari word of letters only. Example match: "में" (not "१२")
+export const DEVANAGARI_WORD = new RegExp(`${DEVANAGARI_LETTER}+`, 'gu');
 
 // Postpositions, auxiliaries and particles that are never written twice in a row.
 // Provisional pending native review (#3).
