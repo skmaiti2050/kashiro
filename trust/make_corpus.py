@@ -14,6 +14,9 @@ release gates measurable:
   paper.md         LaTeX-flavoured Markdown: \\cite, \\ref, inline/display math and a
                    fenced copy of a LaTeX document -> "LaTeX untouched".
   paper.txt        Plain text with inline LaTeX/code spans -> same gate for .txt.
+  hindi.txt        Provisional Hindi: one trigger per Hindi rule, verses, URL/email, numbers
+  hindi.md         -> "facts survive", "code untouched" with the Hindi engine active.
+  hindi.docx       Hindi paragraphs and a table -> the docx gates with the Hindi engine active.
   report.docx      Word file with a header, table, bold/italic runs, a custom style,
                    core/custom metadata and planted errors -> "skeleton identical
                    apart from tracked changes and edited runs", "other parts intact".
@@ -170,10 +173,10 @@ DOCX_PARAS = [
 ]
 
 
-def _docx_bytes() -> dict[str, str]:
+def _docx_bytes(doc_paras=None, table_cells=None) -> dict[str, str]:
     ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
     paras = []
-    for style, raw in DOCX_PARAS:
+    for style, raw in (doc_paras or DOCX_PARAS):
         text = escape(raw)  # "p < 0.001" must be &lt; inside XML, or Word parsers reject the part
         ppr = f'<w:pPr><w:pStyle w:val="{style}"/></w:pPr>' if style else ""
         if style is None and "18.6%" in text:
@@ -195,10 +198,11 @@ def _docx_bytes() -> dict[str, str]:
             runs = f'<w:r><w:t xml:space="preserve">{text}</w:t></w:r>'
         paras.append(f"<w:p>{ppr}{runs}</w:p>")
     cell = lambda t: f'<w:tc><w:tcPr><w:tcW w:w="2400" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>{t}</w:t></w:r></w:p></w:tc>'
+    header_row, body_row = table_cells or ((("Group", "Mean", "SD")), ("Treatment", "1476", "312"))
     table = ('<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="0" w:type="auto"/></w:tblPr>'
              '<w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid>'
-             f'<w:tr>{cell("Group")}{cell("Mean")}{cell("SD")}</w:tr>'
-             f'<w:tr>{cell("Treatment")}{cell("1476")}{cell("312")}</w:tr></w:tbl>')
+             f'<w:tr>{"".join(cell(t) for t in header_row)}</w:tr>'
+             f'<w:tr>{"".join(cell(t) for t in body_row)}</w:tr></w:tbl>')
     sect = '<w:sectPr><w:headerReference w:type="default" r:id="rIdHeader1"/><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>'
     document = f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document {ns}><w:body>{"".join(paras)}{table}{sect}</w:body></w:document>'
     header = f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr {ns}><w:p><w:r><w:t>CONFIDENTIAL DRAFT - header must survive</w:t></w:r></w:p></w:hdr>'
@@ -246,6 +250,31 @@ def _docx_bytes() -> dict[str, str]:
     }
 
 
+# Provisional synthetic Hindi, pending native review (#3).
+# One trigger per rule: stray space before a danda, doubled postposition, sentence-end mix, spelling variant
+# (हिंदी x4 vs हिन्दी), Western digit among Devanagari digits.
+HINDI_PROSE = (
+    "कक्षा १२ में हमने हिंदी पढ़ी । अध्यापक ने कहा कि हिंदी सरल है।\n\n"
+    "वह घर में में गया। फिर वह धीरे धीरे बाज़ार गया।\n\n"
+    "यह हिंदी की किताब है। उसकी कीमत ₹1,200 है और वज़न 2.5 किलो है।\n\n"
+    "पृष्ठ ४५ पर हिन्दी का एक पाठ है। अध्याय 7 देखिए।\n\n"
+    "संपर्क: help@example.in या https://example.in/हिंदी पर जाइए।\n\n"
+    "॥ सत्यमेव जयते ॥\n"
+    "॥ धर्मो रक्षति रक्षितः ॥\n"
+    "वर्ष २०२४ में हिंदी दिवस मनाया गया।\n"
+)
+HINDI_MD = HINDI_PROSE + (
+    "\nकोड में `वह घर गया ।` और `हिंदी हिन्दी १२ 7` जैसे अंश वैसे ही रहने चाहिए।\n\n"
+    "```\nprint(\"वह घर गया ।\")  # १२ 7\n```\n"
+)
+HINDI_DOCX_PARAS = [
+    ("Heading1", "हिंदी शिक्षा पर एक रिपोर्ट"),
+    (None, "कक्षा १२ में हमने हिंदी पढ़ी । अध्यापक ने कहा कि हिंदी सरल है।"),
+    (None, "वह घर में में गया। फिर वह धीरे धीरे बाज़ार गया।"),
+    (None, "पृष्ठ ४५ पर हिन्दी का एक पाठ है। अध्याय 7 देखिए।"),
+]
+
+
 def plant_zero_width(text: str) -> str:
     """Insert each zero-width character after every 40th character, cycling through the set."""
     out, k = [], 0
@@ -265,14 +294,21 @@ def main() -> None:
         "prose.md": PROSE_MD,
         "paper.md": PAPER_MD,
         "paper.txt": PAPER_TXT,
+        "hindi.txt": HINDI_PROSE,
+        "hindi.md": HINDI_MD,
     }
     for name, text in texts.items():
         (OUT / name).write_text(text, encoding="utf-8", newline="\n")
-    with zipfile.ZipFile(OUT / "report.docx", "w", zipfile.ZIP_DEFLATED) as z:
-        for name, data in _docx_bytes().items():
-            info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))  # fixed timestamp keeps bytes stable
-            info.compress_type = zipfile.ZIP_DEFLATED
-            z.writestr(info, data)
+    hindi_table = (("विषय", "अंक", "प्रतिशत"), ("हिंदी", "८५", "८५"))
+    for docx_name, parts in (
+        ("report.docx", _docx_bytes()),
+        ("hindi.docx", _docx_bytes(HINDI_DOCX_PARAS, hindi_table)),
+    ):
+        with zipfile.ZipFile(OUT / docx_name, "w", zipfile.ZIP_DEFLATED) as z:
+            for name, data in parts.items():
+                info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))  # fixed timestamp keeps bytes stable
+                info.compress_type = zipfile.ZIP_DEFLATED
+                z.writestr(info, data)
     for p in sorted(OUT.iterdir()):
         print(f"{p.name:<14} {p.stat().st_size:>6} bytes")
 

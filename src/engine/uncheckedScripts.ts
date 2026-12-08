@@ -77,6 +77,10 @@ export function otherScriptPassages(text: string, ownScript = ENGLISH_SCRIPT): S
 
 /** A ``` or ~~~ code block to its closing fence (or the end of the text): "```\nx = 1\n```". */
 const FENCED_CODE = /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n {0,3}\1[`~]*[ \t]*(?=\n|$)|(?![\s\S]))/gm;
+/** The ``` or ~~~ code blocks in `text`. */
+export function fencedCodeSpans(text: string): Span[] {
+  return [...text.matchAll(FENCED_CODE)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
+}
 /** LaTeX's own brackets, which factLock does not lock: "\(x\)", "\[x\]". */
 const LATEX_BRACKETS = /\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\]/g;
 

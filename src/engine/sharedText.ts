@@ -1,5 +1,6 @@
 import { findInvisible } from './hygiene';
 import { findLockedText } from './lockedText';
+import { fencedCodeSpans } from './uncheckedScripts';
 import type { CheckOptions } from './sessionTypes';
 import type { Candidate, Paragraph, Span } from './types';
 
@@ -23,7 +24,10 @@ export function findSharedText(
 ): SharedText {
   // Owner 2026-11-06: English locks must match an English-only reading (command continuations and fences carry across lines).
   const english = findLockedText(paras.filter((p) => englishParagraphIds.has(p.id)), language);
-  const others = findLockedText(paras.filter((p) => !englishParagraphIds.has(p.id)), language);
+  const otherParas = paras.filter((p) => !englishParagraphIds.has(p.id));
+  const others = findLockedText(otherParas, language);
+  // Harper skips fenced code as Markdown; the other engines have no parser, so the fence is locked for them.
+  for (const p of otherParas) others.locked.set(p.id, [...others.locked.get(p.id)!, ...fencedCodeSpans(p.text)]);
   const locked = mergeMaps(english.locked, others.locked);
   const commands = {
     surely: mergeMaps(english.commands.surely, others.commands.surely),

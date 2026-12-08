@@ -45,7 +45,10 @@ Requires Node and Python 3 (stdlib only). Nothing in the suite touches the netwo
 `Dr. Anjali Rao`, citations) with planted errors the app should fix; the same prose with zero-width
 characters planted every 40 characters; Markdown with inline code, math and fenced Python and JavaScript
 blocks (with blank lines inside); LaTeX-flavoured Markdown and plain text; and a .docx with a header, a
-table, bold and italic runs, a custom style and core and custom metadata. The app accepts only .txt, .md
+table, bold and italic runs, a custom style and core and custom metadata. Three provisional Hindi files
+(`hindi.txt`, `hindi.md`, `hindi.docx`, synthetic, pending native review in #3) trigger every Hindi rule and add
+verse lines, a URL and an email, and numbers like `१२`, `2.5` and `₹1,200`, so the gates also hold with the Hindi
+engine active. The app accepts only .txt, .md
 and .docx, so LaTeX and code are tested as spans inside those formats.
 
 **Reference documents** (`reference/`): realistic documents, at least five per writing-goal preset, of which
