@@ -54,3 +54,11 @@ describe('hindiCandidate and overlapsAny', () => {
     expect(overlapsAny({ start: 0, end: 9 }, undefined)).toBe(false);
   });
 });
+
+describe('createHindiEngine danda rule', () => {
+  it('reports a danda slip through check', async () => {
+    const slip = [{ id: 0, text: 'वह घर गया ।' }];
+    const result = await createHindiEngine().check(slip, opts, findSharedText(slip, opts.language, new Set()));
+    expect(result.found.map((c) => c.kind)).toEqual(['Punctuation']);
+  });
+});
