@@ -34,6 +34,6 @@ describe('findDoubledWords', () => {
     expect(found).toHaveLength(1);
     expect(found[0].span).toEqual({ start: 3, end: 14 });
     expect(found[0].replacements).toEqual(['में']);
-    expect(found[0].message).toBe('“में” twice in a row.');
+    expect(found[0].message).toBe('“में” repeated 3 times in a row.');
   });
 });

@@ -11,7 +11,7 @@ describe('findVariantMix', () => {
     const found = findVariantMix(make([...rep('हिंदी', 4), 'हिन्दी']), none);
     expect(found).toHaveLength(1);
     expect(found[0]).toMatchObject({ kind: 'Variant', original: 'हिन्दी', replacements: ['हिंदी'], paraId: 4 });
-    expect(found[0].message).toBe('This document spells it “हिंदी” 4 times and “हिन्दी” 1 times. Use “हिंदी” if this is the same word.');
+    expect(found[0].message).toBe('This document spells it “हिंदी” 4 times and “हिन्दी” 1 time. Use “हिंदी” if this is the same word.');
   });
 
   it('folds nukta spellings', () => {

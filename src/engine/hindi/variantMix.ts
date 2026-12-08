@@ -27,6 +27,8 @@ function collectWords(paras: readonly Paragraph[], locked: ReadonlyMap<number, S
   return groups;
 }
 
+const timesPhrase = (n: number) => `${n} ${n === 1 ? 'time' : 'times'}`;
+
 /** When a document clearly spells a word one way, flag each use of another spelling of it. */
 export function findVariantMix(paras: readonly Paragraph[], locked: ReadonlyMap<number, Span[]>): Candidate[] {
   const found: Candidate[] = [];
@@ -37,7 +39,7 @@ export function findVariantMix(paras: readonly Paragraph[], locked: ReadonlyMap<
     if (!majority) continue;
     for (const { p, span, spelling } of occurrences) {
       if (spelling === majority) continue;
-      const message = `This document spells it “${majority}” ${counts.get(majority)} times and “${spelling}” ${counts.get(spelling)} times. Use “${majority}” if this is the same word.`;
+      const message = `This document spells it “${majority}” ${timesPhrase(counts.get(majority)!)} and “${spelling}” ${timesPhrase(counts.get(spelling)!)}. Use “${majority}” if this is the same word.`;
       found.push(hindiCandidate(p, span, [majority], 'Variant', message));
     }
   }

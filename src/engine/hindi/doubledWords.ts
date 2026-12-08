@@ -20,7 +20,8 @@ export function findDoubledWords(p: Paragraph, locked: readonly Span[] | undefin
     if (!run || run.count < 2) return;
     const span = { start: run.start, end: run.end };
     if (overlapsAny(span, locked)) return;
-    found.push(hindiCandidate(p, span, [run.first], 'Repetition', `“${run.word}” twice in a row.`));
+    const message = run.count === 2 ? `“${run.word}” twice in a row.` : `“${run.word}” repeated ${run.count} times in a row.`;
+    found.push(hindiCandidate(p, span, [run.first], 'Repetition', message));
   };
 
   let run: Run | undefined;
