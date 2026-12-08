@@ -3,6 +3,7 @@ import { byPosition } from '../sessionTypes';
 import type { Candidate } from '../types';
 import { findDandaSlips } from './dandaSpacing';
 import { findDoubledWords } from './doubledWords';
+import { findSentenceEndMix } from './sentenceEnds';
 
 /** The dictionary-free Hindi engine (#1). Rule files are added to `check` task by task. */
 export function createHindiEngine(): LanguageEngine {
@@ -22,8 +23,19 @@ export function createHindiEngine(): LanguageEngine {
         const locked = shared.locked.get(p.id);
         found.push(...findDandaSlips(p, locked), ...findDoubledWords(p, locked));
       }
-      return { found: found.sort(byPosition), uncheckedParagraphs: [] };
+      found.push(...findSentenceEndMix(paras, shared.locked));
+      return { found: dropOverlaps(found).sort(byPosition), uncheckedParagraphs: [] };
     },
     addWords: async () => {},
   };
+}
+
+/** Keeps the first candidate of any overlapping pair (input order is rule priority), so one spot never has two fixes. */
+function dropOverlaps(candidates: Candidate[]): Candidate[] {
+  const kept: Candidate[] = [];
+  for (const c of candidates) {
+    const clash = kept.some((k) => k.paraId === c.paraId && c.span.start < k.span.end && k.span.start < c.span.end);
+    if (!clash) kept.push(c);
+  }
+  return kept;
 }

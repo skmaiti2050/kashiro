@@ -62,3 +62,16 @@ describe('createHindiEngine danda rule', () => {
     expect(result.found.map((c) => c.kind)).toEqual(['Punctuation']);
   });
 });
+
+describe('overlapping rules', () => {
+  it('keeps only the space-before-danda fix where a sentence-end flag would overlap it', async () => {
+    const texts = [...Array<string>(9).fill('वह आया.'), 'वह गया ।', 'वह गया ।'];
+    const ps = texts.map((text, id) => ({ id, text }));
+    const { found } = await createHindiEngine().check(ps, opts, findSharedText(ps, opts.language, new Set()));
+    for (const id of [9, 10]) {
+      const inPara = found.filter((c) => c.paraId === id);
+      expect(inPara).toHaveLength(1);
+      expect(inPara[0].kind).toBe('Punctuation');
+    }
+  });
+});
