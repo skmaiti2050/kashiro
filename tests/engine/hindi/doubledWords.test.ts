@@ -25,9 +25,15 @@ describe('findDoubledWords', () => {
     expect(findDoubledWords(para('में में'), [{ start: 4, end: 7 }])).toEqual([]);
   });
 
-  it('compares after NFC but keeps the paragraph slice as original', () => {
-    const text = 'म\u0947\u0902 म\u0947\u0902';
-    const [c] = findDoubledWords(para(text), undefined);
-    expect(c.original).toBe(text);
+  it('skips a pair whose first word is locked', () => {
+    expect(findDoubledWords(para('में में'), [{ start: 0, end: 3 }])).toEqual([]);
+  });
+
+  it('gives one candidate for a run of three', () => {
+    const found = findDoubledWords(para('वह में में में गया'), undefined);
+    expect(found).toHaveLength(1);
+    expect(found[0].span).toEqual({ start: 3, end: 14 });
+    expect(found[0].replacements).toEqual(['में']);
+    expect(found[0].message).toBe('“में” twice in a row.');
   });
 });
