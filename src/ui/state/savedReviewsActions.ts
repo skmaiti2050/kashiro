@@ -1,7 +1,7 @@
 import { msg, type Message } from '../i18n/message';
 import { explain } from './errors';
 import type { Files } from './saveFlow';
-import type { ControllerState } from './sessionController';
+import type { ControllerState } from './controllerTypes';
 import type { Opener } from './sessionPersistence';
 import type { KeyedReview, RecentReview, SessionStore } from './sessionStore';
 import type { Settings } from './settings';

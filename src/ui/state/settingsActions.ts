@@ -8,7 +8,7 @@ import { msg, type Message } from '../i18n/message';
 import { plainError } from './errors';
 import { kindKey } from './kindLabels';
 import type { Settings } from './settings';
-import type { ControllerState } from './sessionController';
+import type { ControllerState } from './controllerTypes';
 
 /** What the settings and dictionary actions need from the controller. */
 export interface SettingsHost {

@@ -2,7 +2,7 @@ import type { Dictionary, LookupResult, Sense } from '@/engine/dictionary/lookup
 import type { MessageKey } from '../i18n/catalogues';
 import { msg, type Message } from '../i18n/message';
 import { explain } from './errors';
-import type { Announcement } from './sessionController';
+import type { Announcement } from './controllerTypes';
 
 /** A letter, combining mark (Devanagari vowel signs) or digit: part of a word ("café", "किताब"). */
 const WORD_CHAR = /[\p{L}\p{M}\p{Nd}]/u;

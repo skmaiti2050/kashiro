@@ -14,7 +14,7 @@ import { progressOf } from './progress';
 import { SAMPLE_NAME } from './sample';
 import * as savedReviews from './savedReviewsActions';
 import type { Files, OpenedFile } from './saveFlow';
-import type { ControllerState } from './sessionController';
+import type { ControllerState } from './controllerTypes';
 import type { KeyedReview, RecentReview, SavedReview, SessionStore } from './sessionStore';
 import { modulesFor, type Settings } from './settings';
 

@@ -6,7 +6,7 @@ import { explain } from './errors';
 import { needsSpeedCheck, speedOfChosenModel } from './helperSpeed';
 import type { HelperClient, OptionalModules, WritingHelper } from './optionalModules';
 import { isLocalPath, modulesFor, type Settings } from './settings';
-import type { ControllerState, ModelFiles } from './sessionController';
+import type { ControllerState, ModelFiles } from './controllerTypes';
 
 /** What the writing helper and model actions need from the controller. */
 export interface HelperHost {

@@ -13,7 +13,7 @@ import { transliterateWord } from '@/engine/xlit/transliterate';
 import { adapterFor as registryAdapterFor } from '@/formats/registry';
 import type { FormatAdapter } from '@/formats/types';
 import { checkedAnnouncement } from './announce';
-import { initialState, type ControllerDeps, type ControllerState } from './controllerTypes';
+import { initialState, type Announcement, type ControllerDeps, type ControllerState } from './controllerTypes';
 import { msg, type Message } from '../i18n/message';
 import { UnreadableFileError } from '@/formats/fileProblems';
 import { explain, openError } from './errors';
@@ -44,8 +44,6 @@ export type { RecoveryOffer, RecoveryRow } from './recoveryActions';
 export { DOCX_NOTE, type OpenDocument } from './openDocument';
 
 export type { ControllerDeps, ModelFiles, ControllerState, Announcement } from './controllerTypes';
-
-const RECHECK_DELAY_MS = 300;
 
 /**
  * The desktop flow without React: open → check → review → save. Holds one document and its
@@ -97,8 +95,7 @@ export class SessionController {
       this.tally.made(1);
       // Like any other change to the review: the toast's Undo would no longer match (Task F24, F23 review M-37).
       this.reviewChanged({ ...patch, decided: this.tally.decided });
-      this.reviews.changed();
-      this.recovery.changed();
+      this.reviewsAndRecoveryChanged();
     },
     markUnsaved: () => this.markChanged(),
     announce: (verb) => this.set({ announcement: decisionActions.announcement(this.decisionHost, verb) }),
@@ -153,7 +150,6 @@ export class SessionController {
         onChecked: (result) => this.showChecked(result),
         onFailed: (cause, loaded) => this.showCheckFailed(cause, loaded),
       },
-      RECHECK_DELAY_MS,
     );
     this.saveHost = {
       state: () => this.state,
@@ -364,7 +360,7 @@ export class SessionController {
       opening: null,
       decided: this.tally.decided,
       documentIgnoredRules: [],
-      announcement: { message: msg('announce.checking'), seq: ++this.announcements },
+      announcement: this.makeAnnouncement(msg('announce.checking')),
     });
     await this.checker.start(loaded);
     if (recovered) {
@@ -417,8 +413,17 @@ export class SessionController {
     return this.checker.recheck(this.loaded);
   }
 
+  private makeAnnouncement(message: Message): Announcement {
+    return { message, seq: ++this.announcements };
+  }
+
+  private reviewsAndRecoveryChanged(): void {
+    this.reviews.changed();
+    this.recovery.changed();
+  }
+
   private announce(message: Message): void {
-    this.set({ announcement: { message, seq: ++this.announcements } });
+    this.set({ announcement: this.makeAnnouncement(message) });
   }
 
   /** Shows a check's result: carries decisions from the session it replaces, announces and saves. */
@@ -437,7 +442,7 @@ export class SessionController {
     }
     // A new document's result is announced; a re-check while typing stays quiet.
     const finished = checkedAnnouncement(session);
-    const announcement = before ? {} : { announcement: { message: finished, seq: ++this.announcements } };
+    const announcement = before ? {} : { announcement: this.makeAnnouncement(finished) };
     // "Nothing can be saved until the text is checked" (or a save refused for it) is no longer true.
     const error = this.state.error;
     const outdated = error !== null && (error === this.checkFailure || error.key === 'error.saveNotChecked');
@@ -452,10 +457,7 @@ export class SessionController {
       // One notice slot: a lost Apply names a paragraph the user typed in, so it wins over a dropped rewrite.
       ...(applyLost ? { notice: msg('notice.applyLostToTyping') } : rewriteDropped ? { notice: msg('notice.rewriteDropped') } : {}),
     });
-    if (before) {
-      this.reviews.changed();
-      this.recovery.changed();
-    }
+    if (before) this.reviewsAndRecoveryChanged();
     // After every check, so a goal switch (whose own modules may differ) releases too.
     this.releaseModules(session.modules);
   }

@@ -6,7 +6,7 @@ import { afterAction } from './announce';
 import type { DecisionTally } from './decisionTally';
 import { plainError } from './errors';
 import { progressOf } from './progress';
-import type { Announcement, ControllerState } from './sessionController';
+import type { Announcement, ControllerState } from './controllerTypes';
 import { appliedInBatch, appliedOffer, rejectedOffer, type UndoOffer } from './undoOffer';
 
 /** What the review actions see of the controller. */

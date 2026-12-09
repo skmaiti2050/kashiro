@@ -7,7 +7,7 @@ import { PASTED_NAME, UTF8_BOM, type LoadedFile } from './openDocument';
 import type { Recovery } from './recovery';
 import type { CopyList, KeyedCopy, RecoveryCopy } from './recoveryStore';
 import type { Files } from './saveFlow';
-import type { ControllerState } from './sessionController';
+import type { ControllerState } from './controllerTypes';
 import { fileKey, withReviewPreset, type SessionRestorer } from './sessionPersistence';
 import type { Settings } from './settings';
 

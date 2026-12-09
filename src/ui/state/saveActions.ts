@@ -4,7 +4,7 @@ import { explain } from './errors';
 import type { LoadedFile } from './openDocument';
 import { capabilities } from '../platform/capabilities';
 import { ChosenFileMayBeEmptyError, SaveOverOriginalError, saveDocument, saveReport, type Files } from './saveFlow';
-import type { ControllerState } from './sessionController';
+import type { ControllerState } from './controllerTypes';
 
 /** What saving and exporting need from the controller. */
 export interface SaveHost {

@@ -69,8 +69,10 @@ export class DocumentChecker {
   }
 
   linter(): Promise<RulesLinter> {
-    const { variant, words } = this.deps.linterSettings();
-    this.linterBuild ??= this.deps.createLinter(variant, words);
+    if (!this.linterBuild) {
+      const { variant, words } = this.deps.linterSettings();
+      this.linterBuild = this.deps.createLinter(variant, words);
+    }
     return this.linterBuild;
   }
 
