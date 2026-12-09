@@ -617,6 +617,8 @@
   "reviews.deleteCancel": "Cancel",
   "error.reviewSave": "Your review progress was not saved",
   "error.reviewSaveNext": "Your decisions are still here; save the document to keep its edits.",
+  "error.recoverySave": "The recovery copy was not saved",
+  "error.recoverySaveNext": "Save the document to keep your work.",
   "error.reviewsRead": "Saved reviews could not be read",
   "error.reviewsReadNext": "You can still open and check documents.",
   "error.reviewsDelete": "Saved reviews were not deleted",

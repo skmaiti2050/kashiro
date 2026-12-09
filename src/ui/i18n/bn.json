@@ -618,6 +618,8 @@
   "reviews.deleteCancel": "বাতিল করুন",
   "error.reviewSave": "আপনার রিভিউয়ের অগ্রগতি সেভ হয়নি",
   "error.reviewSaveNext": "আপনার সিদ্ধান্তগুলো এখনও এখানে আছে; পরিবর্তন রাখতে ডকুমেন্ট সেভ করুন।",
+  "error.recoverySave": "The recovery copy was not saved",
+  "error.recoverySaveNext": "Save the document to keep your work.",
   "error.reviewsRead": "সেভ করা রিভিউ পড়া যায়নি",
   "error.reviewsReadNext": "তবুও আপনি ডকুমেন্ট খুলে চেক করতে পারেন।",
   "error.reviewsDelete": "সেভ করা রিভিউ মোছা যায়নি",
