@@ -58,6 +58,9 @@ export interface RecoverHost {
   announce(message: Message): void;
   /** Counts a change: unsaved work, and a recovery copy written after a pause. */
   markChanged(): void;
+  /** Later copies of the open document go under a fresh key. */
+  newRecoveryKey(): void;
+  hasUnsavedWork(): boolean;
 }
 
 export const deleteError = (cause: unknown) => explain(msg('error.recoveryDelete'), cause, msg('error.recoveryDeleteNext'));
@@ -134,8 +137,9 @@ export async function restoreCopy(host: RecoverHost, { key, copy }: KeyedCopy, l
     }
   } catch (e) {
     // The copy is kept: its review may still be recovered at the next launch.
+    // Nothing is marked changed, and later copies go under a new key, so no decision-less copy replaces this one.
     host.set({ error: explain(msg('error.resume'), e, msg('error.resumeNext')), checking: false });
-    host.markChanged();
+    host.newRecoveryKey();
     return;
   }
   try {
@@ -183,6 +187,11 @@ export class RecoveryOffers {
   async recover(key: string): Promise<void> {
     const kept = this.copies.find((c) => c.key === key);
     if (!kept) return;
+    // Opening the copy would replace the open document: its unsaved work is never dropped without asking.
+    if (this.host.hasUnsavedWork()) {
+      this.host.set({ notice: msg('recovery.unsavedFirst') });
+      return;
+    }
     const result = await openCopy(this.host, kept);
     if (result === 'notOpened') return;
     if (result !== 'opened') {

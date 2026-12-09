@@ -141,6 +141,19 @@ export class SessionPersistence {
     this.host.set({ resumeOffer: { made: found.review.made, left: found.review.left, changed, interrupted: false } });
   }
 
+  /**
+   * A recovered document: its review is saved under its key from the next decision on, but no saved review is
+   * offered, since the recovery copy's review was restored instead.
+   */
+  async openedRecovered(document: OpenDocument, key: string | null): Promise<void> {
+    this.picked = null;
+    this.key = null;
+    this.documentId = document.id;
+    if (!this.store || !this.enabled() || document.name === SAMPLE_NAME) return;
+    if (document.path !== null) this.key = key;
+    else if (this.host.state().settings.keepPastedText) this.key = crypto.randomUUID();
+  }
+
   private async openedPastedText(picked: KeyedReview | null): Promise<void> {
     if (picked?.review.path === null) {
       this.key = picked.key;

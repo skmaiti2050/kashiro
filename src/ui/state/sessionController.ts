@@ -285,6 +285,11 @@ export class SessionController {
       showSession: (session) => this.showSession(session),
       announce: (message) => this.set({ announcement: { message, seq: ++this.announcements } }),
       markChanged: () => this.markChanged(),
+      newRecoveryKey: () => {
+        this.recoveryKey = crypto.randomUUID();
+        this.recovery.opened(this.recoveryKey);
+      },
+      hasUnsavedWork: () => this.hasUnsavedWork(),
     };
     this.recoveryOffers = new recoveryActions.RecoveryOffers(this.recoverHost);
     this.helperHost = {
@@ -476,6 +481,7 @@ export class SessionController {
     });
     await this.queue.track(this.check(false));
     if (recovered) {
+      await this.reviews.openedRecovered(document, key);
       await recoveryActions.restoreCopy(this.recoverHost, recovered, loaded);
       return true;
     }

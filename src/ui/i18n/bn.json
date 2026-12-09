@@ -626,6 +626,7 @@
   "recovery.fileMissing": "The file could not be opened, so its recovery copy was kept.",
   "recovery.fileChanged": "The file has changed since this copy was made, so the copy was kept.",
   "recovery.redoAiNote": "AI rewrites and Hindi conversions, if any, need applying again.",
+  "recovery.unsavedFirst": "Save or close the open document first, then recover this work.",
   "error.reviewsRead": "সেভ করা রিভিউ পড়া যায়নি",
   "error.reviewsReadNext": "তবুও আপনি ডকুমেন্ট খুলে চেক করতে পারেন।",
   "error.reviewsDelete": "সেভ করা রিভিউ মোছা যায়নি",

@@ -1849,4 +1849,75 @@ describe('SessionController: AutoRecover', () => {
     await letCopyWrite(disk, 0);
     expect(disk.stored.size).toBe(0);
   });
+
+  it('a failed restore keeps the copy as it was: no decision-less copy replaces it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const disk = memorySessionFiles();
+    const first = run(disk).controller;
+    await first.openFile(NOTE);
+    acceptTeh(first);
+    await letCopyWrite(disk);
+    const [[key, before]] = [...disk.stored];
+
+    // The fresh check works; the restore's own check fails.
+    let passes = 0;
+    const failsSecond: RulesLinter = {
+      ...shared,
+      variant: shared.variant,
+      lintParagraphs: async (paras, language) => {
+        if (++passes > 1) throw new Error('no checker');
+        return shared.lintParagraphs(paras, language);
+      },
+    };
+    const second = run(disk, { createLinter: async () => failsSecond }).controller;
+    await second.offerRecovery();
+    await second.recoverCopy(key);
+    expect(second.getState().error?.key).toBe('error.explain');
+    expect(second.getState().session).not.toBeNull();
+    expect(second.hasUnsavedWork()).toBe(false); // nothing new to write over the copy
+    await vi.advanceTimersByTimeAsync(31_000);
+    for (let i = 0; i < 50; i++) await new Promise((resolve) => setImmediate(resolve)); // a write's SHA-256 runs off the timers
+    expect(disk.stored.get(key)!.json).toBe(before.json);
+  });
+
+  it('decisions after Recover are saved to the document\'s saved review, without a resume offer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const disk = memorySessionFiles();
+    const reviews = memorySessionFiles();
+    const first = run(disk).controller;
+    await first.openFile(NOTE);
+    acceptTeh(first);
+    await letCopyWrite(disk);
+
+    const second = run(disk, { sessions: reviews.files }).controller;
+    await second.offerRecovery();
+    await second.recoverCopy(second.getState().recoveryOffer!.copies[0].key);
+    expect(second.getState().resumeOffer).toBeNull();
+    second.undo(second.getState().session!.outcomes().find((o) => o.status === 'applied')!.candidate.id);
+    await vi.advanceTimersByTimeAsync(1000);
+    await vi.waitFor(() => expect(reviews.stored.size).toBe(1));
+    expect(second.getState().resumeOffer).toBeNull();
+  });
+
+  it('Recover never drops the open document\'s unsaved work', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const disk = memorySessionFiles();
+    const first = run(disk).controller;
+    await first.openFile(NOTE);
+    acceptTeh(first);
+    await letCopyWrite(disk);
+    const [crashedKey] = [...disk.stored.keys()];
+
+    const second = run(disk).controller;
+    await second.offerRecovery();
+    await second.openText('Teh fox ran.');
+    acceptTeh(second);
+    await letCopyWrite(disk, 2);
+    await second.recoverCopy(crashedKey);
+    expect(second.getState().notice?.key).toBe('recovery.unsavedFirst');
+    expect(second.getState().document!.text).toBe('Teh fox ran.');
+    expect(second.hasUnsavedWork()).toBe(true);
+    expect(disk.stored.size).toBe(2);
+    expect(second.getState().recoveryOffer!.copies).toHaveLength(1);
+  });
 });
