@@ -14,7 +14,7 @@ const LOWERCASE_WORD = /^[a-z]+$/;
 const EVERYDAY_WORD_ZIPF = 4;
 
 /** A word of a sentence, for counting: "school", "don't", "स्कूल" (its vowel signs, virama and joiners inside it). */
-const WORD = /\p{L}[\p{L}\p{M}‌‍]*(?:['’]\p{L}[\p{L}\p{M}‌‍]*)*/gu;
+export const WORD = /\p{L}[\p{L}\p{M}‌‍]*(?:['’]\p{L}[\p{L}\p{M}‌‍]*)*/gu;
 
 /** How many words `text` has, counted the same way for the foreign-sentence rule and for reporting it. */
 export function countWords(text: string): number {
