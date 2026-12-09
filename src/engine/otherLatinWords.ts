@@ -1,14 +1,15 @@
 /** Words that mark a sentence as French, Spanish, German, Portuguese or Italian: "est", "muy", "ich", "não", "molto". */
 // Provisional pending native review.
 // Left out on purpose: words also common in romanised Indian languages (se, me, de, la, na, no, to, main, che, tu,
-// pas, des, ami, je, mon, bin, uma, con, hoy, el, mia) or in English (a, in, is, for, per, non, come, was, die,
-// also, para, yo; "mia" and "el" are also names, as in "Mia" and "El Paso").
+// pas, des, ami, je, mon, bin, uma, con, hoy, el, mia, and Bengali sei "that" and sono "listen") or in English
+// (a, in, is, for, per, non, come, was, die, also, para, yo; mia, el, les and elle are also names, as in "Mia",
+// "El Paso", "Les" and "Elle").
 export const OTHER_LATIN_MARKERS: Readonly<
   Record<'french' | 'spanish' | 'german' | 'portuguese' | 'italian', ReadonlySet<string>>
 > = {
   french: new Set([
-    'est', 'une', 'les', 'avec', 'pour', 'dans', "c'est", 'nous', 'vous', 'très', 'mais', 'sont', 'suis',
-    'elle', 'ils', 'être', 'bonjour', 'merci', 'aussi', 'cette',
+    'est', 'une', 'avec', 'pour', 'dans', "c'est", 'nous', 'vous', 'très', 'mais', 'sont', 'suis',
+    'ils', 'être', 'bonjour', 'merci', 'aussi', 'cette',
   ]),
   // These markers were added while writing the gate fixtures (pending native review), so recall on those fixtures
   // overstates real recall. Spanish: "hola", "mis", "cuando", "hace". German: "schon", "bitte", "gehen". Italian:
@@ -26,8 +27,8 @@ export const OTHER_LATIN_MARKERS: Readonly<
     'tenho', 'quero', 'está', 'isso', 'olá',
   ]),
   italian: new Set([
-    'oggi', 'sono', 'molto', 'gli', 'anche', 'questo', 'perché', 'della', 'ciao', 'grazie', 'siamo',
-    'voglio', 'sei', 'amici', 'bene', 'sempre', 'una', 'mille', 'questa', 'stato', 'quel', 'vieni', 'nel',
+    'oggi', 'molto', 'gli', 'anche', 'questo', 'perché', 'della', 'ciao', 'grazie', 'siamo',
+    'voglio', 'amici', 'bene', 'sempre', 'una', 'mille', 'questa', 'stato', 'quel', 'vieni', 'nel',
     'tua', 'stasera', 'puoi', 'favore', 'sorella', 'imparare',
   ]),
 };

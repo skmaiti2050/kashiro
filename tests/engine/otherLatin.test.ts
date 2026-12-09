@@ -21,6 +21,7 @@ describe('isOtherLatinSentence', () => {
     'We met at the café for a rendezvous.',
     'The quick brown fox jumps over the lazy dog.',
     'Muy bien.',
+    'sei kotha sono',
     'Mia sent her résumé yesterday.',
     'El Niño brought rain to the El Paso café.',
     '',
