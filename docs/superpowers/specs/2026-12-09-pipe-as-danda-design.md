@@ -44,6 +44,12 @@ the paragraph end, and `। ` when the pipe was glued to the next word. Message:
 Kind `Punctuation`. Skipped when it touches a lock (code, commands, tables are locked already). One fix per spot:
 the existing overlap rule applies, so it never doubles with another danda slip.
 
+The pipe fix offers `।` even in a document whose majority sentence end is `.`, because the writer meant a danda.
+
+A paragraph with a Markdown table delimiter row (`--- | ---`, `|:---|---:|`, `:-: | ---`) gets no pipe fix at
+all, so a pipe table without leading pipes is left alone. Known limit: rows split into separate paragraphs are not
+caught, as that needs document-level context.
+
 ## Tests (`tests/engine/hindi/dandaSpacing.test.ts`, plus one session test)
 
 Offered: `वह घर गया |` → `वह घर गया।`; `वह घर गया|` → `।`; `वह गया | फिर आया।` → `वह गया। फिर आया।`;

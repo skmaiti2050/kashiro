@@ -101,6 +101,36 @@ describe('a pipe typed as a danda', () => {
     expect(findDandaSlips(para(text), [{ start, end: start + 2 }])).toEqual([]);
   });
 
+  it('offers nothing in a Markdown pipe table without leading pipes', () => {
+    expect(offered('नाम | शहर\n--- | ---\nराम | दिल्ली')).toEqual([]);
+    expect(offered('नाम | शहर\n|:---|---:|\nराम | दिल्ली')).toEqual([]);
+    expect(offered('नाम | शहर\n:-: | ---\nराम | दिल्ली')).toEqual([]);
+  });
+
+  it('still offers a sentence-end pipe when no line is a table delimiter row', () => {
+    expect(offered('वह गया |\n--- नोट')).toHaveLength(1);
+  });
+
+  it('does not offer a pipe inside locked inline code', () => {
+    const text = 'चलाएँ `क | ख` अभी';
+    expect(offered(text)).toHaveLength(1);
+    expect(findDandaSlips(para(text), [{ start: 6, end: text.indexOf('`', 7) + 1 }])).toEqual([]);
+  });
+
+  // Option A: the rule has no quote check, so a quoted choice is offered (review-only, one dismissal).
+  it('offers a quoted single choice, as option A accepts', () => {
+    const found = offered('"हाँ | नहीं"');
+    expect(found).toHaveLength(1);
+    expect(found[0].original).toBe(' |');
+  });
+
+  it('offers one fix for two spaces before the pipe', () => {
+    const found = offered('वह घर गया  |');
+    expect(found).toHaveLength(1);
+    expect(found[0].original).toBe('  |');
+    expect(found[0].replacements).toEqual(['।']);
+  });
+
   it('does not offer a pipe before a danda (the rule: no letter after it), so nothing doubles', () => {
     expect(offered('है | ।')).toEqual([]);
   });

@@ -13,6 +13,8 @@ const DOUBLE_DANDA = /(?<!।)।।(?!।)/gu;
 
 // "गया |": a pipe (with the spaces before it) after a Devanagari letter, then a line end, or a space or nothing and a Devanagari letter
 const PIPE_AS_DANDA = new RegExp(String.raw`(?<=${DEVANAGARI_LETTER})[ \t]*\|(?=[ \t]*(?:\r?\n|$)|[ \t]*${DEVANAGARI_LETTER})`, 'gu');
+// "--- | ---", "|:---|---:|", ":-: | ---": a Markdown table delimiter row (dash runs with optional colons, split by pipes)
+const TABLE_DELIMITER_ROW = /^(?=[^\n]*\|)[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/mu;
 const STARTS_WITH_LETTER = new RegExp(`^${DEVANAGARI_LETTER}`, 'u');
 
 /** Danda slips: space before it, no space after it, and two in a row. Matches touching a lock are skipped. */
@@ -28,7 +30,9 @@ export function findDandaSlips(p: Paragraph, locked: readonly Span[] | undefined
   for (const m of p.text.matchAll(DOUBLE_DANDA)) add(m, ['॥', '।'], 'Two । in a row: use ॥ for a verse end, or one ।.');
   for (const m of p.text.matchAll(SPACE_BEFORE_DANDA)) add(m, [m[1]], `No space before ${m[1]}.`);
   for (const m of p.text.matchAll(NO_SPACE_AFTER_DANDA)) add(m, [`${m[1]} `], `Add a space after ${m[1]}.`);
-  for (const m of p.text.matchAll(PIPE_AS_DANDA)) {
+  // A table's rows are not sentences. Rows split into separate paragraphs are a known limit: that needs document-level context.
+  const inTable = TABLE_DELIMITER_ROW.test(p.text);
+  for (const m of inTable ? [] : p.text.matchAll(PIPE_AS_DANDA)) {
     if (pipesOnLineOf(p.text, m.index!) !== 1) continue; // a menu, a choice list or a table row, not a sentence end
     const glued = STARTS_WITH_LETTER.test(p.text.slice(m.index! + m[0].length, m.index! + m[0].length + 1));
     add(m, [glued ? '। ' : '।'], 'Use । for a sentence end, not |.');
