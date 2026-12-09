@@ -12,14 +12,14 @@ import { fileURLToPath } from 'node:url';
 import { LANGUAGE_CODES, parseDataset, splitOf } from './build-romanised';
 import { isOtherLatinSentence } from '../src/engine/otherLatin';
 import { OTHER_LATIN_MARKERS } from '../src/engine/otherLatinWords';
-import { WORD } from '../src/engine/otherLanguage';
+import { wordsOf } from '../src/engine/sentenceWords';
 import { INDIAN_LANGUAGES } from '../src/engine/romanised/modelData';
 
 const MAX_CAUGHT_SHARE = 0.005;
 
 /** The marker words (with their language) a caught sentence contains, as "italian:sei". */
 function markersIn(sentence: string): string[] {
-  const words = new Set(sentence.normalize('NFC').toLowerCase().replaceAll('’', "'").match(WORD) ?? []);
+  const words = new Set(wordsOf(sentence.normalize('NFC').toLowerCase().replaceAll('’', "'")));
   return Object.entries(OTHER_LATIN_MARKERS).flatMap(([language, markers]) =>
     [...words].filter((word) => markers.has(word)).map((word) => `${language}:${word}`),
   );
@@ -36,7 +36,10 @@ function main(): void {
   for (const language of INDIAN_LANGUAGES) {
     const sentences = rows.filter((row) => row.language === LANGUAGE_CODES[language]).map((row) => row.roman);
     const caught = sentences.filter((sentence) => isOtherLatinSentence(sentence));
-    for (const marker of caught.flatMap(markersIn)) markerCounts.set(`${language} ${marker}`, (markerCounts.get(`${language} ${marker}`) ?? 0) + 1);
+    for (const marker of caught.flatMap(markersIn)) {
+      const key = `${language} ${marker}`;
+      markerCounts.set(key, (markerCounts.get(key) ?? 0) + 1);
+    }
     const share = sentences.length ? caught.length / sentences.length : 0;
     const pass = share <= MAX_CAUGHT_SHARE;
     failed ||= !pass;

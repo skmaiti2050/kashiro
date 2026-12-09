@@ -3,6 +3,7 @@ import { isRomanisedIndic, loadRomanisedModel } from './romanised/classifier';
 import { nearbyWords } from './suggestions/frequency';
 import { sentenceSpans } from './sentences';
 import { isOtherLatinSentence } from './otherLatin';
+import { wordsOf } from './sentenceWords';
 import { WORD_REWRITE_KINDS } from './wordFlags';
 
 /** A word written all in lowercase a-z: "chalo" (not "Chalo", "chalo's" or "चलो"). */
@@ -14,12 +15,9 @@ const LOWERCASE_WORD = /^[a-z]+$/;
  */
 const EVERYDAY_WORD_ZIPF = 4;
 
-/** A word of a sentence, for counting: "school", "don't", "स्कूल" (its vowel signs, virama and joiners inside it). */
-export const WORD = /\p{L}[\p{L}\p{M}‌‍]*(?:['’]\p{L}[\p{L}\p{M}‌‍]*)*/gu;
-
 /** How many words `text` has, counted the same way for the foreign-sentence rule and for reporting it. */
 export function countWords(text: string): number {
-  return (text.match(WORD) ?? []).length;
+  return wordsOf(text).length;
 }
 
 /** A Spelling/Typo flag of a lowercase a-z word: the only flags the classifier judges. */
@@ -89,33 +87,38 @@ function sentencesWhere(
  * Indian languages), lowercased. Only a word the document writes in lowercase somewhere counts: a capitalised
  * word alone is more likely a name ("Venkatraman"). Words in `typoWords` (the user said they are typos) and
  * `exclude` (already on the terms card) are left out. `foreignSentences` (findForeignSentences) lets a word
- * common in English ("ki", "mom") count there. With `paraText`, a flag inside a French, Spanish or similar
- * sentence (isOtherLatinSentence) is skipped.
+ * common in English ("ki", "mom") count there. `paraText` is for skipping a flag inside a French, Spanish or
+ * similar sentence (isOtherLatinSentence).
  */
 export function findOtherLanguageWords(
   flags: Candidate[],
   typoWords: ReadonlySet<string>,
   exclude: ReadonlySet<string>,
-  foreignSentences: ReadonlyMap<number, Span[]> = new Map(),
-  paraText: ReadonlyMap<number, string> = new Map(),
+  foreignSentences: ReadonlyMap<number, Span[]>,
+  paraText: ReadonlyMap<number, string>,
 ): Set<string> {
   const words = new Set<string>();
+  const otherLatinByPara = new Map<number, Span[]>();
   for (const c of flags) {
     if (!isLowercaseWordFlag(c)) continue;
     if (typoWords.has(c.original) || exclude.has(c.original)) continue;
-    if (inOtherLatinSentence(c, paraText)) continue;
+    if (inOtherLatinSentence(c, paraText, otherLatinByPara)) continue;
     const inForeignSentence = (foreignSentences.get(c.paraId) ?? []).some((s) => s.start <= c.span.start && c.span.end <= s.end);
     if (isRomanisedIndic(c.original, inForeignSentence)) words.add(c.original);
   }
   return words;
 }
 
-/** True when the flag sits in a sentence that reads as French, Spanish or the like (#40). */
-function inOtherLatinSentence(flag: Candidate, paraText: ReadonlyMap<number, string>): boolean {
+/** True when the flag sits in a sentence that reads as French, Spanish or the like (#40). `cache` holds each paragraph's such sentences, found once. */
+function inOtherLatinSentence(flag: Candidate, paraText: ReadonlyMap<number, string>, cache: Map<number, Span[]>): boolean {
   const text = paraText.get(flag.paraId);
   if (text === undefined) return false;
-  const sentence = sentenceSpans(text).find((s) => s.start <= flag.span.start && flag.span.end <= s.end);
-  return sentence !== undefined && isOtherLatinSentence(text.slice(sentence.start, sentence.end));
+  let spans = cache.get(flag.paraId);
+  if (!spans) {
+    spans = sentenceSpans(text).filter((s) => isOtherLatinSentence(text.slice(s.start, s.end)));
+    cache.set(flag.paraId, spans);
+  }
+  return spans.some((s) => s.start <= flag.span.start && flag.span.end <= s.end);
 }
 
 /** The most common everyday English word one edit from `word` ("jion" → "join"), if there is one. */

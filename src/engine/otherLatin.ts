@@ -1,5 +1,5 @@
 import { OTHER_LATIN_MARKERS } from './otherLatinWords';
-import { WORD } from './otherLanguage';
+import { wordsOf } from './sentenceWords';
 
 /** Fewer words than this is too little evidence to call a sentence another language. */
 const MIN_WORDS = 3;
@@ -14,7 +14,7 @@ const ACCENTED_LATIN = /[À-ÖØ-öø-ÿ]/u;
 export function isOtherLatinSentence(sentence: string): boolean {
   // Curly apostrophes are words' own in WORD, so match "c’est" as "c'est".
   const text = sentence.normalize('NFC').toLowerCase().replaceAll('’', "'");
-  const words = text.match(WORD) ?? [];
+  const words = wordsOf(text);
   if (words.length < MIN_WORDS) return false;
 
   const hasAccent = ACCENTED_LATIN.test(text);

@@ -336,4 +336,11 @@ describe('findOtherLanguageWords keeps French and Spanish sentences off the card
   it('a romanised Punjabi sentence still returns its words', () => {
     expect([...run('dhaba te ate makki di roti', 'makki')]).toEqual(['makki']);
   });
+
+  it('a Spanish sentence beside a Punjabi one returns only the Punjabi words', () => {
+    const text = 'Estoy muy contento con los amigos. dhaba te ate makki di roti';
+    const flags = [...flagsOf(text, 'makki'), ...flagsOf(text, 'amigos')];
+    const whole = new Map([[0, [{ start: 0, end: text.length }]]]);
+    expect([...findOtherLanguageWords(flags, new Set(), new Set(), whole, new Map([[0, text]]))]).toEqual(['makki']);
+  });
 });
