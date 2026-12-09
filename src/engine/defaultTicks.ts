@@ -3,15 +3,17 @@ import type { TrustPolicy } from './languageEngine';
 import { isClearProseSentence } from './clearProse';
 import { isSlipDoubling } from './tiers';
 import { doubledWord } from './wordFlags';
+import { VETTED_TYPOS } from './wordlists/typos';
 
 /**
  * Which fixes on the simple-fixes card start unticked (Tasks F6 and F8, owner decisions 2026-10-26). "Review and
  * apply all" applies every ticked fix with one click, so a fix starts ticked only when it belongs to a closed,
  * listed set: a doubled word on the slip allowlist (isSlipDoubling), one copy and the space between removed,
- * except a doubled "a" or "an" in any case (isLetterPair), and only in a clear prose sentence (isClearProseSentence).
+ * except a doubled "a" or "an" in any case (isLetterPair), or a misspelling on the vetted typo table (VETTED_TYPOS,
+ * #5, owner decision 2026-12-09), and only in a clear prose sentence (isClearProseSentence).
  * Everything else starts unticked, however safe its shape looks. That includes every a/an swap: re-reviews 4 to 6
  * each found a new way a ticked one was wrong ("Class A office", "a equal b", "mother an father" for "and").
- * Capitals, "i" → "I", punctuation spacing, dot runs, other formatting, whitespace, spelling slips and the kinds
+ * Capitals, "i" → "I", punctuation spacing, dot runs, other formatting, whitespace, other spelling slips and the kinds
  * the user opted into start unticked too. Guessing from a fix's shape missed new cases in every review (F5
  * re-review 4), so nothing here is inferred from one.
  */
@@ -39,10 +41,16 @@ function startsTicked(c: Candidate, ctx: TickContext): boolean {
   const text = ctx.paraText.get(c.paraId);
   if (text === undefined || c.replacements.length !== 1 || ctx.optedIn(c) || isLetterPair(c)) return false;
   if (ctx.ticks(c.paraId) === 'none') return false;
-  if (text.slice(c.span.start, c.span.end) !== c.original || !isSlipDoubling(c, text)) return false;
+  if (text.slice(c.span.start, c.span.end) !== c.original) return false;
+  if (!isSlipDoubling(c, text) && !isVettedTypo(c)) return false;
   if (followsMentionWord(text, c.span)) return false;
   // Only in a clear prose sentence (Task F21d, owner decision 2026-10-29): elsewhere it may be command text.
   return isClearProseSentence(text, c.span, { commandText: ctx.commandText(c.paraId), unknownWords: ctx.unknownWords(c.paraId) });
+}
+
+/** A Spelling or Typo fix that is exactly an entry of the vetted table: the typo and its one fix (#5). */
+function isVettedTypo(c: Candidate): boolean {
+  return (c.kind === 'Spelling' || c.kind === 'Typo') && VETTED_TYPOS.get(c.original) === c.replacements[0];
 }
 
 /** A mention word and the space after it, at the end of the text before a fix: "use the keyword " (#38). */

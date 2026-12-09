@@ -10,6 +10,7 @@ import { SIMPLE_FIXES_ID } from '@/engine/decisions';
 import { untickedByDefault, type TickContext } from '@/engine/defaultTicks';
 import { createLinter, type RulesLinter } from '@/engine/linter';
 import { markdownAdapter, plaintextAdapter } from '@/formats/text';
+import { VETTED_TYPOS } from '@/engine/wordlists/typos';
 import type { Candidate, Paragraph } from '@/engine/types';
 
 let linter: RulesLinter;
@@ -45,9 +46,9 @@ describe('the simple-fixes card ticks only a closed set of fixes (Task F6, owner
     const { session, ticked, unticked } = await applyAllWithDefaultTicks([
       { id: 0, text: 'I think teh cat of of mine ate a apple. It rained today. we left early.' },
     ]);
-    expect(ticked).toEqual(['of of → of']);
-    expect(unticked).toEqual(['teh → the', 'a → an', 'we → We']);
-    expect(session.outputText(0)).toBe('I think teh cat of mine ate a apple. It rained today. we left early.');
+    expect(ticked).toEqual(['teh → the', 'of of → of']); // the typo is on the vetted table (#5)
+    expect(unticked).toEqual(['a → an', 'we → We']);
+    expect(session.outputText(0)).toBe('I think the cat of mine ate a apple. It rained today. we left early.');
   });
 
   it.each([
@@ -304,8 +305,8 @@ describe('legitimately doubled keywords are not repeated-word slips (#7)', () =>
   it('still offers a real slip next to a reference-link label, ticked as usual', async () => {
     const { paras } = await markdownAdapter.read(new TextEncoder().encode('See [the the] and teh cat of of mine.\n\n[the the]: https://example.com\n'));
     const { session, ticked } = await applyAllWithDefaultTicks(paras, { language: 'markdown' });
-    expect(ticked).toEqual(['of of → of']);
-    expect(session.outputText(0)).toBe('See [the the] and teh cat of mine.');
+    expect(ticked).toEqual(['teh → the', 'of of → of']);
+    expect(session.outputText(0)).toBe('See [the the] and the cat of mine.');
   });
 
   it('locks a label whose spacing and case differ from its definition, in Markdown', async () => {
@@ -317,8 +318,8 @@ describe('legitimately doubled keywords are not repeated-word slips (#7)', () =>
 
   it('leaves the typo in an ordinary link label an ordinary fix', async () => {
     const { paras } = await markdownAdapter.read(new TextEncoder().encode('See [teh docs](https://x.com) now.\n'));
-    const { session, unticked } = await applyAllWithDefaultTicks(paras, { language: 'markdown' });
-    expect(unticked).toEqual(['teh → the']);
+    const { session, ticked } = await applyAllWithDefaultTicks(paras, { language: 'markdown' });
+    expect(ticked).toEqual(['teh → the']); // vetted typo (#5)
     expect(session.candidates().map((c) => c.original)).toEqual(['teh']);
   });
 
@@ -358,5 +359,52 @@ describe("an engine's tick list (trust policy, #1)", () => {
 
   it("ticks nothing where the engine's list is none", () => {
     expect(untickedByDefault([slip], tickContext(() => 'none'))).toEqual([slip.id]);
+  });
+});
+
+describe('vetted typos start ticked on the simple-fixes card (#5, owner decision 2026-12-09)', () => {
+  it.each([...VETTED_TYPOS])('ticks "%s" → "%s" in a clear prose sentence', async (typo, fix) => {
+    const input = `We said ${typo} yesterday.`;
+    const { ticked } = await applyAllWithDefaultTicks([{ id: 0, text: input }]);
+    expect(ticked).toContain(`${typo} → ${fix}`);
+    expect(await outputOf(input)).toBe(`We said ${fix} yesterday.`);
+  });
+
+  // Real traps: the typo fix is on the card (in `unticked`), so the guard, not a missing fix, keeps it unticked.
+  it.each([
+    ['after a mention word', 'Use the keyword teh here.', 'teh → the'],
+    ['next to another fix (a doubled word)', 'We said teh the the cat.', 'teh → the'],
+  ])('lists but does not tick: %s', async (_why, text, shown) => {
+    const { ticked, unticked } = await applyAllWithDefaultTicks([{ id: 0, text }]);
+    expect(unticked).toContain(shown);
+    expect(ticked).not.toContain(shown);
+  });
+
+  // Not on the card at all: a capital start is a review-tier single decision, inline code is a locked span. Pinned so
+  // a later tier change cannot start them ticked.
+  it('never ticks a sentence-start "Teh"', async () => {
+    const { ticked } = await applyAllWithDefaultTicks([{ id: 0, text: 'Teh cat sat on the mat.' }]);
+    expect(ticked).toEqual([]);
+  });
+
+  it('does not tick a typo in inline code', async () => {
+    const { paras } = await markdownAdapter.read(new TextEncoder().encode('Run `teh` now.\n'));
+    const { session, ticked } = await applyAllWithDefaultTicks(paras, { language: 'markdown' });
+    expect(ticked).toEqual([]);
+    expect(session.outputText(0)).toBe(paras[0].text);
+  });
+
+  it('does not tick a typo the user opted in', () => {
+    const text = 'We said teh yesterday.';
+    const at = text.indexOf('teh');
+    const c: Candidate = { id: `0:${at}:${at + 3}:Spelling`, paraId: 0, span: { start: at, end: at + 3 }, original: 'teh', replacements: ['the'], kind: 'Spelling', message: 'Spelling', source: 'rules' };
+    const ctx = (optedIn: boolean): TickContext => ({ paraText: new Map([[0, text]]), optedIn: () => optedIn, commandText: () => [], unknownWords: () => [], ticks: () => 'closedLists' });
+    expect(untickedByDefault([c], ctx(false))).toEqual([]);
+    expect(untickedByDefault([c], ctx(true))).toEqual([c.id]);
+  });
+
+  it('does not tick a typo in a Hindi paragraph', async () => {
+    const { ticked } = await applyAllWithDefaultTicks([{ id: 0, text: 'यह वाक्य हिंदी में है और इसमें teh शब्द है।' }]);
+    expect(ticked).toEqual([]);
   });
 });

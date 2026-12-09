@@ -337,6 +337,14 @@ export const TICK_TRUTH: readonly TickTruth[] = [
   // The closed set: a doubled word on the allowlist.
   { input: 'We went to the the market.', mayTick: ['the the → the @ 11'], ticked: true },
   { input: 'It is part of of the plan.', mayTick: ['of of → of @ 11'], ticked: true },
+  // #5 (owner decision 2026-12-09): the vetted typo table starts ticked; a trap sentence never does.
+  { input: 'We said teh yesterday.', mayTick: ['teh → the @ 8'], ticked: true },
+  { input: 'We said neccessary yesterday.', mayTick: ['neccessary → necessary @ 8'], ticked: true },
+  { input: 'We said succesful yesterday.', mayTick: ['succesful → successful @ 8'], ticked: true },
+  { input: 'We said apparantly yesterday.', mayTick: ['apparantly → apparently @ 8'], ticked: true },
+  { input: 'We said knowlege yesterday.', mayTick: ['knowlege → knowledge @ 8'], ticked: true },
+  { input: 'We said responsability yesterday.', mayTick: ['responsability → responsibility @ 8'], ticked: true },
+  { input: 'Use the keyword teh here.', mayTick: [] },
   // Task F8 (owner decision 2026-10-26): no a/an swap starts ticked, however right it is.
   { input: 'He ate a apple.', mayTick: [] },
   { input: 'A apple fell. A elephant came.', mayTick: [] },
@@ -378,7 +386,7 @@ export const TICK_TRUTH: readonly TickTruth[] = [
   { input: 'He Had Had Enough. She Had Had Lunch.', mayTick: [] },
   { input: 'He had  had enough. She had  had lunch.', mayTick: [] },
   // Right fixes outside the closed set start unticked too (Task F8; F8 re-review 7, M-5).
-  { input: 'I think teh plan works.', mayTick: [] },
+  { input: 'I think teh plan works.', mayTick: ['teh → the @ 8'], ticked: true }, // vetted typo (#5)
   { input: 'It rained today. we left early.', mayTick: [] },
   // F4 re-review 3, I-1 to I-3: an abbreviation's dot, part of a word, an initialism, a short word.
   { input: 'Meet at 5 pm. tomorrow please.', mayTick: [] },
