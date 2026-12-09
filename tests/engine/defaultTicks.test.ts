@@ -2,7 +2,8 @@
  * "Review and apply all" on the simple-fixes card applies its ticked fixes with one click, so a fix starts ticked
  * only when it belongs to a closed, listed set: a doubled word on the allowlist, never next to another fix (Task
  * F6). Every a/an swap stays on the card unticked (Task F8, owner decision 2026-10-26): reviews #4 to #6 each found
- * a new way a ticked one was wrong. Everything else is listed unticked (Task F5's repros stay unticked).
+ * a new way a ticked one was wrong. A misspelling on the vetted typo table also starts ticked (#5). Everything
+ * else is listed unticked (Task F5's repros stay unticked).
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { CheckSession, type CheckOptions } from '@/engine/session';
@@ -378,6 +379,13 @@ describe('vetted typos start ticked on the simple-fixes card (#5, owner decision
     const { ticked, unticked } = await applyAllWithDefaultTicks([{ id: 0, text }]);
     expect(unticked).toContain(shown);
     expect(ticked).not.toContain(shown);
+    expect(await outputOf(text)).toBe(text);
+  });
+
+  it('also leaves the doubled word next to the typo unticked', async () => {
+    const { ticked, unticked } = await applyAllWithDefaultTicks([{ id: 0, text: 'We said teh the the cat.' }]);
+    expect(unticked).toContain('the the → the');
+    expect(ticked).not.toContain('the the → the');
   });
 
   // Not on the card at all: a capital start is a review-tier single decision, inline code is a locked span. Pinned so
@@ -394,13 +402,21 @@ describe('vetted typos start ticked on the simple-fixes card (#5, owner decision
     expect(session.outputText(0)).toBe(paras[0].text);
   });
 
-  it('does not tick a typo the user opted in', () => {
+  describe('with a typo candidate in hand', () => {
     const text = 'We said teh yesterday.';
     const at = text.indexOf('teh');
     const c: Candidate = { id: `0:${at}:${at + 3}:Spelling`, paraId: 0, span: { start: at, end: at + 3 }, original: 'teh', replacements: ['the'], kind: 'Spelling', message: 'Spelling', source: 'rules' };
-    const ctx = (optedIn: boolean): TickContext => ({ paraText: new Map([[0, text]]), optedIn: () => optedIn, commandText: () => [], unknownWords: () => [], ticks: () => 'closedLists' });
-    expect(untickedByDefault([c], ctx(false))).toEqual([]);
-    expect(untickedByDefault([c], ctx(true))).toEqual([c.id]);
+    const ctx = (optedIn: boolean, ticks: TickContext['ticks'] = () => 'closedLists'): TickContext =>
+      ({ paraText: new Map([[0, text]]), optedIn: () => optedIn, commandText: () => [], unknownWords: () => [], ticks });
+
+    it('does not tick a typo the user opted in', () => {
+      expect(untickedByDefault([c], ctx(false))).toEqual([]);
+      expect(untickedByDefault([c], ctx(true))).toEqual([c.id]);
+    });
+
+    it("does not tick a typo where the engine's tick list is none", () => {
+      expect(untickedByDefault([c], ctx(false, () => 'none'))).toEqual([c.id]);
+    });
   });
 
   it('does not tick a typo in a Hindi paragraph', async () => {
