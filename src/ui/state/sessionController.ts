@@ -21,7 +21,7 @@ import { explain, openError, plainError } from './errors';
 import { checkOptions, currentDepth } from './checkOptions';
 import { DecisionTally } from './decisionTally';
 import { matchParagraphs, sameParagraphs } from './documentText';
-import { readDocument, readTypedText, type LoadedFile, type OpenDocument } from './openDocument';
+import { PASTED_NAME, readDocument, readTypedText, type LoadedFile, type OpenDocument } from './openDocument';
 import { proofreadingLabels } from '../proofreadingLabels';
 import { progressOf } from './progress';
 import { RecentProblems } from './recentProblems';
@@ -29,7 +29,10 @@ import { RecheckQueue } from './recheckQueue';
 import { SAMPLE_NAME, SAMPLE_TEXT } from './sample';
 import type { Files, OpenedFile } from './saveFlow';
 import * as saveActions from './saveActions';
-import { SessionPersistence, type PersistenceHost, type SavedReviewsState } from './sessionPersistence';
+import { fileKey, SessionPersistence, type PersistenceHost, type SavedReviewsState } from './sessionPersistence';
+import { Recovery } from './recovery';
+import * as recoveryActions from './recoveryActions';
+import { RecoveryStore, type KeyedCopy, type RecoveryFiles } from './recoveryStore';
 import { SessionStore, type SessionFiles } from './sessionStore';
 import { OptionalModules, type HelperBackend, type ModuleLoaders } from './optionalModules';
 import * as helperActions from './helperActions';
@@ -42,6 +45,7 @@ import { yieldToBrowser } from './yieldToBrowser';
 import { appliedInBatch, appliedOffer, rejectedOffer, type UndoOffer } from './undoOffer';
 
 export type { Files, OpenedFile, SavedFile } from './saveFlow';
+export type { RecoveryOffer, RecoveryRow } from './recoveryActions';
 export { DOCX_NOTE, type OpenDocument } from './openDocument';
 
 export interface ControllerDeps {
@@ -69,6 +73,8 @@ export interface ControllerDeps {
   helperInstalled?: boolean;
   /** The saved-review files in the app's data folder; without them no review is saved. */
   sessions?: SessionFiles;
+  /** The AutoRecover copies in the app's data folder; without them no copy is kept. */
+  recovery?: RecoveryFiles;
   /** Waits while the browser handles input between chunks of a long check (default yieldToBrowser). */
   yieldToBrowser?: () => Promise<void>;
   /**
@@ -133,6 +139,8 @@ export interface ControllerState extends SavedReviewsState {
    * place (a card, an AI suggestion, the change log). An open batch preview closes when it moves (useOpenPreview).
    */
   textChanges: number;
+  /** "Recover unsaved work": copies left by an unclean exit, or the reopened file's own copy. */
+  recoveryOffer: recoveryActions.RecoveryOffer | null;
 }
 
 export interface Announcement {
@@ -141,7 +149,6 @@ export interface Announcement {
 }
 
 const RECHECK_DELAY_MS = 300;
-const PASTED_NAME = 'Untitled.txt';
 
 /** The edits the session writes into the text, as one string: equal strings mean the same text. */
 const editsOf = (session: CheckSession) => JSON.stringify(session.acceptedEdits());
@@ -192,8 +199,9 @@ export class SessionController {
       // Like any other change to the review: the toast's Undo would no longer match (Task F24, F23 review M-37).
       this.reviewChanged({ ...patch, decided: this.tally.decided });
       this.reviews.changed();
+      this.recovery.changed();
     },
-    markUnsaved: () => this.changes++,
+    markUnsaved: () => this.markChanged(),
     announce: (verb) => this.set({ announcement: this.announcement(verb) }),
     dropLinter: () => {
       // A worker linter holds a Worker until disposed; a check still on it rejects, and is superseded by the recheck.
@@ -221,6 +229,12 @@ export class SessionController {
   readonly conversions: Conversions;
   /** The writing helper's files are installed (see ControllerDeps.helperInstalled). */
   readonly helperInstalled: boolean;
+  /** AutoRecover: the open document's copy of unsaved work (see Recovery). */
+  private readonly recovery: Recovery;
+  private readonly recoveryOffers: recoveryActions.RecoveryOffers;
+  private readonly recoverHost: recoveryActions.RecoverHost;
+  /** The open document's recovery key: its fileKey, or a new uuid for pasted text and the sample. */
+  private recoveryKey: string | null = null;
 
   private readonly scriptEngines: ReadonlyMap<string, LanguageEngine>;
 
@@ -235,10 +249,44 @@ export class SessionController {
       saveRefused: () => this.typingRefused,
       files: deps.files,
       changes: () => this.changes,
-      markSaved: (changes) => (this.savedChanges = changes),
+      markSaved: (changes) => {
+        this.savedChanges = changes;
+        // Typing or decisions after the save began are still unsaved, so their copy stays.
+        if (this.hasUnsavedWork()) this.recovery.changed();
+        else void this.clearRecovery();
+      },
     };
     this.reviews = new SessionPersistence(this.reviewsHost(), deps.sessions ? new SessionStore(deps.sessions) : null);
     this.adapterFor = deps.adapterFor ?? registryAdapterFor;
+    this.recovery = new Recovery(
+      {
+        enabled: () => this.state.settings.keepRecoveryCopy,
+        hasUnsavedWork: () => this.hasUnsavedWork(),
+        current: () => recoveryActions.currentCopy(this.recoverHost),
+        now: deps.now,
+        notice: (notice) => this.set({ notice }),
+      },
+      deps.recovery ? new RecoveryStore(deps.recovery) : null,
+    );
+    this.recoverHost = {
+      state: () => this.state,
+      set: (patch) => this.set(patch),
+      recovery: this.recovery,
+      loaded: () => this.loaded,
+      recoveryKey: () => this.recoveryKey,
+      adapterFor: this.adapterFor,
+      files: deps.files,
+      load: (name, path, adapter, bytes, isFile, recovered) => this.load(name, path, adapter, bytes, isFile, recovered),
+      linter: () => this.getLinter(),
+      scriptEngines: this.scriptEngines,
+      now: deps.now,
+      storeSettings: (settings) => this.settingsHost.storeSettings(settings),
+      tally: this.tally,
+      showSession: (session) => this.showSession(session),
+      announce: (message) => this.set({ announcement: { message, seq: ++this.announcements } }),
+      markChanged: () => this.markChanged(),
+    };
+    this.recoveryOffers = new recoveryActions.RecoveryOffers(this.recoverHost);
     this.helperHost = {
       state: () => this.state,
       set: (patch) => this.set(patch),
@@ -269,6 +317,7 @@ export class SessionController {
       conversion: null,
       revision: 0,
       textChanges: 0,
+      recoveryOffer: null,
     };
     this.ai = new AiSuggestions({
       ...this.helperHost,
@@ -305,15 +354,18 @@ export class SessionController {
       linter: () => this.getLinter(),
       scriptEngines: this.scriptEngines,
       now: this.deps.now,
-      showSession: (session) => {
-        ++this.checks; // a check still running would replace the resumed session
-        this.ai.reset(); // AI answers are not saved, and none are replayed
-        this.conversions.reset();
-        this.reviewChanged({ phase: 'ready', session, decided: this.tally.decided, checking: this.queue.waiting });
-      },
+      showSession: (session) => this.showSession(session),
       announce: (message) => this.set({ announcement: { message, seq: ++this.announcements } }),
       opener: this,
     };
+  }
+
+  /** Shows a resumed or recovered session in place of the fresh check's. */
+  private showSession(session: CheckSession): void {
+    ++this.checks; // a check still running would replace the resumed session
+    this.ai.reset(); // AI answers are not saved, and none are replayed
+    this.conversions.reset();
+    this.reviewChanged({ phase: 'ready', session, decided: this.tally.decided, checking: this.queue.waiting });
   }
 
   getState = (): ControllerState => this.state;
@@ -373,8 +425,18 @@ export class SessionController {
     await this.load(SAMPLE_NAME, null, this.adapterFor(SAMPLE_NAME)!, new TextEncoder().encode(SAMPLE_TEXT));
   }
 
-  /** `isFile`: an opened file (one with no text is refused), not a paste or the sample. */
-  private async load(name: string, path: string | null, adapter: FormatAdapter, bytes: Uint8Array, isFile = false): Promise<void> {
+  /**
+   * `isFile`: an opened file (one with no text is refused), not a paste or the sample. `recovered`: the recovery copy
+   * whose review replaces the fresh check. True once the document is shown; false when it could not be read (shown).
+   */
+  private async load(
+    name: string,
+    path: string | null,
+    adapter: FormatAdapter,
+    bytes: Uint8Array,
+    isFile = false,
+    recovered: KeyedCopy | null = null,
+  ): Promise<boolean> {
     let read: { loaded: LoadedFile; document: OpenDocument };
     this.set({ opening: name });
     try {
@@ -382,7 +444,7 @@ export class SessionController {
     } catch (e) {
       // The open document (if any) stays as it was, typing included; nothing is written.
       this.set({ error: openError(name, e), opening: null });
-      return;
+      return false;
     }
     this.queue.cancel();
     const { loaded, document } = read;
@@ -391,6 +453,11 @@ export class SessionController {
     this.loaded = loaded;
     this.typingRefused = null;
     this.savedChanges = this.changes;
+    await this.clearRecovery();
+    const key = path === null ? null : await fileKey(bytes, path);
+    // A paste always gets a key of its own, whatever "Keep pasted text" says (spec: Key).
+    this.recoveryKey = key ?? crypto.randomUUID();
+    this.recovery.opened(this.recoveryKey);
     this.tally.reset();
     this.ai.reset();
     this.conversions.reset();
@@ -408,7 +475,15 @@ export class SessionController {
       announcement: { message: msg('announce.checking'), seq: ++this.announcements },
     });
     await this.queue.track(this.check(false));
-    await this.reviews.opened(document, bytes);
+    if (recovered) {
+      await recoveryActions.restoreCopy(this.recoverHost, recovered, loaded);
+      return true;
+    }
+    const copy = key === null ? null : await this.findCopy(key, path!);
+    // The file's recovery copy wins over its saved review; discarding the copy offers the review.
+    if (copy) this.recoveryOffers.offerForFile(copy, () => this.reviews.opened(document, key));
+    else await this.reviews.opened(document, key);
+    return true;
   }
 
   // ---- checking ------------------------------------------------------------
@@ -416,7 +491,7 @@ export class SessionController {
   /** Typing in the editor (the text read back with the document's line separator): re-checks after a 300 ms pause. */
   editText(text: string): void {
     if (!this.state.document?.editable) return;
-    this.changes++;
+    this.markChanged();
     this.queue.push(text);
     this.reviewChanged({ checking: true, textChanges: this.state.textChanges + 1 });
   }
@@ -514,7 +589,10 @@ export class SessionController {
         // One notice slot: a lost Apply names a paragraph the user typed in, so it wins over a dropped rewrite.
         ...(applyLost ? { notice: msg('notice.applyLostToTyping') } : rewriteDropped ? { notice: msg('notice.rewriteDropped') } : {}),
       });
-      if (before) this.reviews.changed();
+      if (before) {
+        this.reviews.changed();
+        this.recovery.changed();
+      }
       // After every check, so a goal switch (whose own modules may differ) releases too.
       this.releaseModules(session.modules);
     } catch (e) {
@@ -756,7 +834,7 @@ export class SessionController {
       return;
     }
     if (appliedBefore) for (const id of appliedIds(session)) if (!appliedBefore.has(id)) this.appliedWhileChecking.add(id);
-    this.changes++;
+    this.markChanged();
     count();
     // A reject or "Review again" changes no text, so an open preview stays.
     const textChanges = this.state.textChanges + (editsOf(session) === editsBefore ? 0 : 1);
@@ -815,6 +893,7 @@ export class SessionController {
     this.loaded = null;
     this.typingRefused = null;
     this.savedChanges = this.changes;
+    await this.clearRecovery();
     this.tally.reset();
     this.ai.reset();
     this.conversions.reset();
@@ -831,6 +910,72 @@ export class SessionController {
       announcement: null,
     });
     await this.reviews.refresh();
+  }
+
+  // ---- AutoRecover ---------------------------------------------------------
+
+  /** Counts a change to the open document: it is unsaved work, and its recovery copy is written after a pause. */
+  private markChanged(): void {
+    this.changes++;
+    this.recovery.changed();
+  }
+
+  /** At launch: offers the copies an unclean exit left ("Recover unsaved work"). */
+  offerRecovery(): Promise<void> {
+    return this.recoveryOffers.offerAtLaunch();
+  }
+
+  /** The offer's Recover: opens the copy's document, marked unsaved, with its review restored. */
+  recoverCopy(key: string): Promise<void> {
+    return this.recoveryOffers.recover(key);
+  }
+
+  /** The offer's Discard: deletes the copy. */
+  discardCopy(key: string): Promise<void> {
+    return this.recoveryOffers.discard(key);
+  }
+
+  /** The offer's Later (Escape): closes it; the copies are offered again next launch. */
+  laterRecovery(): void {
+    this.recoveryOffers.later();
+  }
+
+  /** "Discard" in the unsaved-changes dialog: the work is given up, so its copy goes now. */
+  discardUnsavedWork(): Promise<void> {
+    return this.clearRecovery();
+  }
+
+  /** Settings › Keep a recovery copy: off deletes every copy, the open document's included. */
+  async setKeepRecoveryCopy(on: boolean): Promise<void> {
+    settingsActions.updateSettings(this.settingsHost, { keepRecoveryCopy: on });
+    if (on) {
+      this.recovery.changed();
+      return;
+    }
+    try {
+      await this.recovery.disable();
+    } catch (e) {
+      this.set({ error: recoveryActions.deleteError(e) });
+    }
+  }
+
+  private async clearRecovery(): Promise<void> {
+    try {
+      await this.recovery.cleared();
+    } catch (e) {
+      this.set({ error: recoveryActions.deleteError(e) });
+    }
+  }
+
+  /** The reopened file's recovery copy, if any; a copy folder that can't be read is said and treated as none. */
+  private async findCopy(key: string, path: string): Promise<KeyedCopy | null> {
+    if (!this.state.settings.keepRecoveryCopy) return null;
+    try {
+      return await this.recovery.matchFile(key, path);
+    } catch (e) {
+      this.set({ error: recoveryActions.readError(e) });
+      return null;
+    }
   }
 
   /** Sets `patch` after a change to the review: the undo toast's Undo would no longer match, so the toast goes. */

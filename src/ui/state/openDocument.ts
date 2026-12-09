@@ -36,7 +36,9 @@ export interface LoadedFile {
 }
 
 export const DOCX_NOTE = msg('doc.docxNote');
-const UTF8_BOM = [0xef, 0xbb, 0xbf];
+export const UTF8_BOM = [0xef, 0xbb, 0xbf];
+/** The name pasted text (and a recovered paste) opens under. */
+export const PASTED_NAME = 'Untitled.txt';
 /** A line feed without a carriage return before it ("a\nb", but not "a\r\nb"). */
 const BARE_LF = /(?:^|[^\r])\n/;
 

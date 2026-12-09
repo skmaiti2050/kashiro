@@ -52,6 +52,8 @@ export interface Settings {
   keepPastedText: boolean;
   /** Saved reviews are deleted this many days after their last change; 0 keeps none. */
   sessionRetentionDays: number;
+  /** AutoRecover: a copy of unsaved work is kept while the document is open, to recover after a crash. */
+  keepRecoveryCopy: boolean;
   /**
    * "Use AI to choose Hindi spellings": Convert to Hindi asks the writing helper only when this is on. null (the
    * default) follows the measured model, see aiHindiSpellingsOn; true or false is the user's own choice and wins.
@@ -94,6 +96,7 @@ export function defaultSettings(locale: string): Settings {
     uiLanguage: 'system',
     keepPastedText: false,
     sessionRetentionDays: DEFAULT_RETENTION_DAYS,
+    keepRecoveryCopy: true,
     aiHindiSpellings: null,
   };
 }
@@ -175,6 +178,7 @@ export function withSavedSettings(defaults: Settings, saved: Partial<Settings> |
     uiLanguage: resolveUiLanguage(saved.uiLanguage ?? defaults.uiLanguage),
     keepPastedText: saved.keepPastedText === true,
     sessionRetentionDays: resolveRetention(saved.sessionRetentionDays ?? defaults.sessionRetentionDays),
+    keepRecoveryCopy: saved.keepRecoveryCopy !== false,
     aiHindiSpellings: typeof saved.aiHindiSpellings === 'boolean' ? saved.aiHindiSpellings : null,
   };
 }

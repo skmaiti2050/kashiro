@@ -120,15 +120,17 @@ export class SessionPersistence {
     this.offered = null;
   }
 
-  /** The document's first check is done: finds its saved review and offers it. Nothing is written until a decision. */
-  async opened(document: OpenDocument, bytes: Uint8Array): Promise<void> {
+  /**
+   * The document's first check is done: finds its saved review and offers it. Nothing is written until a decision.
+   * `key` is the file's fileKey (ignored for pasted text and the sample).
+   */
+  async opened(document: OpenDocument, key: string | null): Promise<void> {
     const picked = this.picked;
     this.picked = null;
     this.key = null;
     this.documentId = document.id;
     if (!this.store || !this.enabled() || document.name === SAMPLE_NAME) return;
-    if (document.path === null) return this.openedPastedText(picked);
-    const key = await sha256Hex(withPath(bytes, document.path));
+    if (document.path === null || key === null) return this.openedPastedText(picked);
     const found = await this.findReview(key, document.path);
     if (this.documentId !== document.id) return; // another document opened meanwhile
     this.key = key;
@@ -336,7 +338,12 @@ export class SessionPersistence {
   }
 }
 
-/** The file's bytes followed by its path (UTF-8): the same file elsewhere is another review. */
+/** A file's key for saved reviews and recovery copies: SHA-256 of its bytes and path, so the same file elsewhere is another. */
+export function fileKey(bytes: Uint8Array, path: string): Promise<string> {
+  return sha256Hex(withPath(bytes, path));
+}
+
+/** The file's bytes followed by its path (UTF-8). */
 function withPath(bytes: Uint8Array, path: string): Uint8Array {
   const pathBytes = new TextEncoder().encode(path);
   const data = new Uint8Array(bytes.length + pathBytes.length);
@@ -346,7 +353,7 @@ function withPath(bytes: Uint8Array, path: string): Uint8Array {
 }
 
 /** The settings with the review's goal and its depth, or the same object when they already match. */
-function withReviewPreset(settings: Settings, preset: PresetId, depth: ReviewDepth): Settings {
+export function withReviewPreset(settings: Settings, preset: PresetId, depth: ReviewDepth): Settings {
   if (settings.preset === preset && currentDepth(settings) === depth) return settings;
   return { ...settings, preset, depthByPreset: { ...settings.depthByPreset, [preset]: depth } };
 }

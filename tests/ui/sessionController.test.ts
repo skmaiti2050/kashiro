@@ -15,6 +15,7 @@ import { buildDocx } from '../fixtures/make_docx';
 import { DEFAULT_MODULES } from '@/engine/modules';
 import { SIMPLE_FIXES_ID } from '@/engine/decisions';
 import { english } from './english';
+import { memorySessionFiles } from '../fixtures/memorySessionFiles';
 
 let shared: RulesLinter;
 let lintCalls = 0;
@@ -1643,5 +1644,209 @@ describe('SessionController: a long check yields to the browser between chunks',
     const after = controller.getState().session!;
     const rejected = after.outcomes().filter((o) => o.status === 'rejected');
     expect(rejected.map((o) => o.candidate.id)).toEqual(expect.arrayContaining(card.candidateIds));
+  });
+});
+
+describe('SessionController: AutoRecover', () => {
+  const TEH = 'Teh cat sat. Teh dog ran. Teh end.';
+  const FIXED = 'The cat sat. The dog ran. The end.';
+  const NOTE: OpenedFile = { name: 'note.txt', path: '/docs/note.txt', bytes: encode(TEH) };
+  const DOCX_BODY = '<w:p><w:r><w:t xml:space="preserve">I think teh cat is here.</w:t></w:r></w:p>';
+
+  /** One app run over `disk` (the recovery folder, which outlives the run). */
+  function run(disk: ReturnType<typeof memorySessionFiles>, over: Partial<Omit<ControllerDeps, 'settings'>> & { settings?: Partial<Settings> } = {}) {
+    return makeController({ recovery: disk.files, ...over });
+  }
+
+  /** Accepts every "Teh" → "The", one place at a time. */
+  function acceptTeh(c: SessionController) {
+    for (;;) {
+      const s = c.getState().session!;
+      const pending = s.candidates().find((x) => x.original === 'Teh' && !s.outcomes().some((o) => o.candidate.id === x.id && o.status !== 'pending'));
+      if (!pending) return;
+      const decision = [...s.decisions().top, ...s.decisions().more].find((d) => d.candidateIds.includes(pending.id))!;
+      c.applyBatch(decision.id, [pending.id]);
+    }
+  }
+
+  /** Lets the copy's 1 s pause pass (fake timers must be on), and waits for `disk` to hold `count` copies (SHA-256 runs off the timers). */
+  async function letCopyWrite(disk: ReturnType<typeof memorySessionFiles>, count = 1) {
+    await vi.advanceTimersByTimeAsync(1000);
+    await vi.waitFor(() => expect(disk.stored.size).toBe(count));
+  }
+
+  it('recovered text saves each accepted fix exactly once', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const disk = memorySessionFiles();
+    const first = run(disk).controller;
+    await first.openFile(NOTE);
+    acceptTeh(first);
+    expect(first.getState().session!.acceptedEdits()).toHaveLength(3);
+    await letCopyWrite(disk);
+
+    const { files, saves } = fakeFiles();
+    const second = run(disk, { files }).controller; // the relaunch
+    await second.offerRecovery();
+    const [row] = second.getState().recoveryOffer!.copies;
+    expect(row.name).toBe('note.txt');
+    await second.recoverCopy(row.key);
+    expect(second.getState().recoveryOffer).toBeNull();
+    expect(second.getState().document!.text).toBe(TEH);
+    expect(second.getState().session!.acceptedEdits()).toHaveLength(3);
+    expect(await second.save()).toBe(true);
+    expect(decode(saves[0].bytes)).toBe(FIXED);
+  });
+
+  it('recovered typed text is shown and marked unsaved', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const disk = memorySessionFiles();
+    const first = run(disk).controller;
+    await first.openFile(NOTE);
+    first.editText(TEH + ' More text.');
+    await vi.advanceTimersByTimeAsync(300);
+    await first.settled();
+    await letCopyWrite(disk);
+
+    const second = run(disk).controller;
+    await second.offerRecovery();
+    await second.recoverCopy(second.getState().recoveryOffer!.copies[0].key);
+    const state = second.getState();
+    expect(state.document).toMatchObject({ name: 'note.txt', path: '/docs/note.txt', text: TEH + ' More text.' });
+    expect(second.hasUnsavedWork()).toBe(true);
+    expect(english(state.notice)).toBe('AI rewrites and Hindi conversions, if any, need applying again.');
+  });
+
+  it('the original file is never written by recover', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const disk = memorySessionFiles();
+    const first = run(disk).controller;
+    await first.openFile(NOTE);
+    acceptTeh(first);
+    await letCopyWrite(disk);
+
+    const opened: (string | undefined)[] = [];
+    const { files, saves } = fakeFiles();
+    const second = run(disk, { files: { ...files, open: async (at) => (opened.push(at), null) } }).controller;
+    await second.offerRecovery();
+    await second.recoverCopy(second.getState().recoveryOffer!.copies[0].key);
+    expect(opened).toEqual([]); // text is not read from disk either
+    expect(saves).toHaveLength(0);
+    await second.save();
+    expect(saves).toHaveLength(1);
+  });
+
+  it('docx missing after crash keeps the copy with fileMissing', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const disk = memorySessionFiles();
+    const first = run(disk).controller;
+    await first.openFile({ name: 'essay.docx', path: '/docs/essay.docx', bytes: await buildDocx(DOCX_BODY) });
+    first.accept(first.getState().session!.decisions().top[0].id);
+    await letCopyWrite(disk);
+
+    const missing: Files = { open: async () => Promise.reject(new Error('not found')), save: async () => null };
+    const second = run(disk, { files: missing }).controller;
+    await second.offerRecovery();
+    const key = second.getState().recoveryOffer!.copies[0].key;
+    await second.recoverCopy(key);
+    const [row] = second.getState().recoveryOffer!.copies;
+    expect(row.problem?.key).toBe('recovery.fileMissing');
+    expect(second.getState().document).toBeNull();
+    expect(disk.stored.has(key)).toBe(true);
+  });
+
+  it('a recovered .docx is the file at its path with the review replayed', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const disk = memorySessionFiles();
+    const docx: OpenedFile = { name: 'essay.docx', path: '/docs/essay.docx', bytes: await buildDocx(DOCX_BODY) };
+    const first = run(disk).controller;
+    await first.openFile(docx);
+    first.accept(first.getState().session!.decisions().top[0].id);
+    await letCopyWrite(disk);
+
+    const second = run(disk, { files: fakeFiles(docx).files }).controller;
+    await second.offerRecovery();
+    await second.recoverCopy(second.getState().recoveryOffer!.copies[0].key);
+    expect(second.getState().document!.name).toBe('essay.docx');
+    expect(second.getState().session!.acceptedEdits()).toHaveLength(1);
+    expect(second.hasUnsavedWork()).toBe(true);
+  });
+
+  it('a recovery copy wins over the resume offer on reopen; its Discard falls back to the resume offer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const disk = memorySessionFiles();
+    const reviews = memorySessionFiles();
+    const first = run(disk, { sessions: reviews.files }).controller;
+    await first.openFile(NOTE);
+    acceptTeh(first);
+    await letCopyWrite(disk);
+    await vi.waitFor(() => expect(reviews.stored.size).toBe(1));
+
+    const second = run(disk, { sessions: reviews.files }).controller;
+    await second.openFile(NOTE);
+    const offer = second.getState().recoveryOffer!;
+    expect(offer.copies).toHaveLength(1);
+    expect(second.getState().resumeOffer).toBeNull();
+    await second.discardCopy(offer.copies[0].key);
+    expect(second.getState().recoveryOffer).toBeNull();
+    expect(disk.stored.size).toBe(0);
+    expect(second.getState().resumeOffer).not.toBeNull();
+  });
+
+  it('saving deletes the copy', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const disk = memorySessionFiles();
+    const { controller } = run(disk);
+    await controller.openFile(NOTE);
+    acceptTeh(controller);
+    await letCopyWrite(disk);
+    expect(await controller.save()).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(disk.stored.size).toBe(0);
+  });
+
+  it('closing after Discard deletes the copy', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const disk = memorySessionFiles();
+    const { controller } = run(disk);
+    await controller.openFile(NOTE);
+    acceptTeh(controller);
+    await letCopyWrite(disk);
+    await controller.discardUnsavedWork();
+    expect(disk.stored.size).toBe(0);
+    await controller.close();
+    await letCopyWrite(disk, 0);
+    expect(disk.stored.size).toBe(0);
+  });
+
+  it('paste is recovered with keepPastedText off', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const disk = memorySessionFiles();
+    const first = run(disk, { settings: { keepPastedText: false } }).controller;
+    await first.openText(TEH);
+    acceptTeh(first);
+    await letCopyWrite(disk);
+
+    const second = run(disk, { settings: { keepPastedText: false } }).controller;
+    await second.offerRecovery();
+    await second.recoverCopy(second.getState().recoveryOffer!.copies[0].key);
+    expect(second.getState().document).toMatchObject({ path: null, text: TEH });
+    expect(second.getState().session!.acceptedEdits()).toHaveLength(3);
+    expect(second.hasUnsavedWork()).toBe(true);
+  });
+
+  it('turning keepRecoveryCopy off deletes all copies', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const disk = memorySessionFiles();
+    const { controller, saved } = run(disk);
+    await controller.openFile(NOTE);
+    acceptTeh(controller);
+    await letCopyWrite(disk);
+    await controller.setKeepRecoveryCopy(false);
+    expect(disk.stored.size).toBe(0);
+    expect(saved.at(-1)!.keepRecoveryCopy).toBe(false);
+    controller.editText(TEH + ' More.'); // more unsaved work: still no copy
+    await vi.advanceTimersByTimeAsync(300);
+    await letCopyWrite(disk, 0);
+    expect(disk.stored.size).toBe(0);
   });
 });

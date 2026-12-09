@@ -38,6 +38,7 @@ import { helperInstalled, modelFiles, startAppHelper, stopAppHelper } from './pl
 import { createAppLinter } from './platform/linter';
 import { openProjectPage } from './platform/links';
 import { sessionFiles } from './platform/sessions';
+import { recoveryFiles } from './platform/recovery';
 import { changeLogWasOpen, rememberChangeLogOpen } from './changeLogMemory';
 import { loadSettings, onStorageLost, saveSettings } from './platform/settings';
 import { useUpdateReady } from './platform/updates';
@@ -99,6 +100,7 @@ export default function App() {
           onStorageLost,
           createLinter: createAppLinter,
           sessions: sessionFiles,
+          recovery: recoveryFiles,
           loadDictionary: loadAppDictionary,
           loadXlitModel,
           xlitLoadFailedNext,
@@ -109,6 +111,8 @@ export default function App() {
         setController(c);
         // Deletes saved reviews past their retention, then lists the rest (failures show as an error banner).
         void c.reviews.startUp();
+        // Offers the unsaved work an unclean exit left (AutoRecover); copies past 30 days are deleted first.
+        void c.offerRecovery();
         // Pre-warm Harper so the first check is quick (its first start takes ~650 ms).
         c.warmUp().catch((e) => c.showError(explain(msg('error.checkerStart'), e, msg('error.checkerStartNext'))));
       },
@@ -473,7 +477,8 @@ function ShellView({ controller, state }: { controller: SessionController; state
           onSave={() => controller.save()}
           onDiscard={() => {
             setAfterUnsaved(null);
-            afterUnsaved();
+            // The work is given up, so its recovery copy goes first (a failure shows and the action goes ahead).
+            void controller.discardUnsavedWork().then(afterUnsaved);
           }}
           onCancel={() => setAfterUnsaved(null)}
         />

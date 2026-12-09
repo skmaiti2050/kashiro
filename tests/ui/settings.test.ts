@@ -46,6 +46,7 @@ describe('defaultSettings', () => {
       uiLanguage: 'system',
       keepPastedText: false,
       sessionRetentionDays: 30,
+      keepRecoveryCopy: true,
       aiHindiSpellings: null,
     });
   });
@@ -61,6 +62,14 @@ describe('defaultSettings', () => {
     expect(aiHindiSpellingsOn(withSavedSettings(defaults, { ...dhir, aiHindiSpellings: false }))).toBe(false);
     expect(aiHindiSpellingsOn(withSavedSettings(defaults, { ...qwen, aiHindiSpellings: true }))).toBe(true);
     expect(withSavedSettings(defaults, { aiHindiSpellings: 'no' as never }).aiHindiSpellings).toBeNull();
+  });
+
+  it('keepRecoveryCopy defaults to true and reads a saved false', () => {
+    const defaults = defaultSettings('en-IN');
+    expect(defaults.keepRecoveryCopy).toBe(true);
+    expect(withSavedSettings(defaults, {}).keepRecoveryCopy).toBe(true);
+    expect(withSavedSettings(defaults, { keepRecoveryCopy: false }).keepRecoveryCopy).toBe(false);
+    expect(withSavedSettings(defaults, { keepRecoveryCopy: 'no' as never }).keepRecoveryCopy).toBe(true);
   });
 
   it('saved reviews: retention is a whole number of days, 0 or more; anything else means the 30-day default', () => {
