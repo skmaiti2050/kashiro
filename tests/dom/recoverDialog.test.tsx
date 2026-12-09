@@ -42,6 +42,18 @@ describe('Recover unsaved work dialog', () => {
     expect(onLater).toHaveBeenCalledTimes(2);
   });
 
+  it('offers no Recover for a missing file, but still does for a changed one', () => {
+    const rows: RecoveryRow[] = [
+      { key: 'gone', name: 'gone.txt', updated: '2026-12-09T10:00:00Z', problem: msg('recovery.fileMissing') },
+      { key: 'moved', name: 'moved.txt', updated: '2026-12-08T10:00:00Z', problem: msg('recovery.fileChanged') },
+    ];
+    render(<RecoverDialog rows={rows} onRecover={vi.fn()} onDiscard={vi.fn()} onLater={vi.fn()} />);
+    const [gone, moved] = screen.getAllByRole('listitem');
+    expect(within(gone).queryByRole('button', { name: /Recover/ })).toBeNull();
+    expect(within(gone).getByRole('button', { name: /Discard/ })).toBeTruthy();
+    expect(within(moved).getByRole('button', { name: /Recover/ })).toBeTruthy();
+  });
+
   it('shows a row’s problem text', () => {
     setup();
     expect(screen.getByText('The file is no longer there.')).toBeTruthy();

@@ -28,9 +28,12 @@ export function RecoverDialog({ rows, onRecover, onDiscard, onLater }: Props) {
             <span className="recover-name">{row.name}</span> <span className="hint">{t.t('recovery.saved', { time: savedAt(t, row.updated) })}</span>
             {row.problem && <p role="alert">{t.format(row.problem)}</p>}
             <div className="actions">
-              <button className="primary" aria-label={t.t('recovery.recoverNamed', { name: row.name })} onClick={() => onRecover(row.key)}>
-                {t.t('recovery.recover')}
-              </button>
+              {/* Nothing to recover when the file is gone; a changed file can still be recovered. */}
+              {row.problem?.key !== 'recovery.fileMissing' && (
+                <button className="primary" aria-label={t.t('recovery.recoverNamed', { name: row.name })} onClick={() => onRecover(row.key)}>
+                  {t.t('recovery.recover')}
+                </button>
+              )}
               <button aria-label={t.t('recovery.discardNamed', { name: row.name })} onClick={() => onDiscard(row.key)}>
                 {t.t('recovery.discard')}
               </button>

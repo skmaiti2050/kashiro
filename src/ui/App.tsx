@@ -466,7 +466,7 @@ function ShellView({ controller, state }: { controller: SessionController; state
       {state.recoveryOffer && (
         <RecoverDialog
           rows={state.recoveryOffer.copies}
-          onRecover={(key) => unlessUnsaved(() => void controller.recoverCopy(key))}
+          onRecover={(key) => unlessUnsaved(() => void controller.close().then(() => controller.recoverCopy(key)))}
           onDiscard={(key) => void controller.discardCopy(key)}
           onLater={() => controller.laterRecovery()}
         />

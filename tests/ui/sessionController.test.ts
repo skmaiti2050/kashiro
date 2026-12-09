@@ -1697,6 +1697,27 @@ describe('SessionController: AutoRecover', () => {
     expect(decode(saves[0].bytes)).toBe(FIXED);
   });
 
+  it('with unsaved work open, closing it first lets Recover show the recovered document', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const disk = memorySessionFiles();
+    const first = run(disk).controller;
+    await first.openFile(NOTE);
+    acceptTeh(first);
+    await letCopyWrite(disk);
+
+    const second = run(disk).controller;
+    await second.offerRecovery();
+    await second.openSample();
+    second.editText('Typed by hand.');
+    expect(second.hasUnsavedWork()).toBe(true);
+    const key = second.getState().recoveryOffer!.copies[0].key;
+    // What App does after "Discard" in the unsaved-work guard.
+    await second.close();
+    await second.recoverCopy(key);
+    expect(second.getState().document!.name).toBe('note.txt');
+    expect(second.getState().recoveryOffer).toBeNull();
+  });
+
   it('recovered typed text is shown and marked unsaved', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const disk = memorySessionFiles();
