@@ -11,8 +11,8 @@ export interface TrustPolicy {
   zeroClick: boolean;
   /** 'english': today's baseTier rules. 'layoutOnly': safe only for hygiene and the shared double-space fix. */
   safeKinds: 'english' | 'layoutOnly';
-  /** Which card fixes may start ticked: English's slip-doubling allowlist, or none. */
-  ticks: 'slipDoublings' | 'none';
+  /** Which card fixes may start ticked: the closed lists (doubled-word slips and the vetted typo table), or none. */
+  ticks: 'closedLists' | 'none';
 }
 
 /** What an engine can do, for the UI to word its labels and pickers (#2b), and how far its fixes are trusted. */

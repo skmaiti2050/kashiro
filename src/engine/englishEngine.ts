@@ -41,7 +41,7 @@ const ENGLISH_CAPABILITIES: EngineCapabilities = {
   hasCase: true,
   script: 'Latin',
   language: 'en',
-  trust: { zeroClick: true, safeKinds: 'english', ticks: 'slipDoublings' },
+  trust: { zeroClick: true, safeKinds: 'english', ticks: 'closedLists' },
 };
 
 /** Words already added to a reused linter, so a second session does not add them again. */

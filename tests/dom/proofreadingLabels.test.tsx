@@ -32,7 +32,7 @@ const reportEngine = (id: string) =>
       hasCase: true,
       script: 'Latin',
       language: 'en',
-      trust: { zeroClick: true, safeKinds: 'english', ticks: 'slipDoublings' },
+      trust: { zeroClick: true, safeKinds: 'english', ticks: 'closedLists' },
     },
   ]);
 

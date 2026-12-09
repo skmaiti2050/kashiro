@@ -353,7 +353,7 @@ describe("an engine's tick list (trust policy, #1)", () => {
   });
 
   it("ticks a slip doubling where the engine's list is the slip doublings", () => {
-    expect(untickedByDefault([slip], tickContext(() => 'slipDoublings'))).toEqual([]);
+    expect(untickedByDefault([slip], tickContext(() => 'closedLists'))).toEqual([]);
   });
 
   it("ticks nothing where the engine's list is none", () => {

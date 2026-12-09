@@ -37,7 +37,7 @@ describe('engine capabilities', () => {
       hasCase: true,
       script: 'Latin',
       language: 'en',
-      trust: { zeroClick: true, safeKinds: 'english', ticks: 'slipDoublings' },
+      trust: { zeroClick: true, safeKinds: 'english', ticks: 'closedLists' },
     });
   });
 

@@ -60,7 +60,7 @@ export function isEnglishParagraph(ctx: TierContext, paraId: number): boolean {
 
 /** Which zero-click doublings the paragraph's engine trusts; no entry means English's. */
 export function ticksOf(ctx: TierContext, paraId: number): TrustPolicy['ticks'] {
-  return ctx.paragraphEngines?.get(paraId)?.trust.ticks ?? 'slipDoublings';
+  return ctx.paragraphEngines?.get(paraId)?.trust.ticks ?? 'closedLists';
 }
 
 // Repetition is not here: only isSlipDoubling's words are safe to undouble.
