@@ -1,6 +1,6 @@
 import { isRecord } from '@/engine/modules';
 import type { SessionSnapshot } from '@/engine/sessionSnapshot';
-import { readSnapshot, type SessionFiles } from './sessionStore';
+import { readSnapshot, sortNewestFirst, type SessionFiles } from './sessionStore';
 
 /** The recovery copies live in their own folder/store but follow the saved-review file contract. */
 export type RecoveryFiles = SessionFiles;
@@ -55,7 +55,7 @@ export class RecoveryStore {
       const copy = readCopy(json);
       if (copy) copies.push({ key, copy });
     }
-    copies.sort((a, b) => (a.copy.updated < b.copy.updated ? 1 : a.copy.updated > b.copy.updated ? -1 : 0));
+    sortNewestFirst(copies, (c) => c.copy.updated);
     return { copies, problems };
   }
 

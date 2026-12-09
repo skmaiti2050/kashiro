@@ -1,6 +1,6 @@
 import { Dialog } from './Dialog';
 import { useT } from './i18n/useT';
-import type { Translator } from './i18n/translator';
+import { whenChanged } from './RecentReviews';
 import type { RecoveryRow } from './state/sessionController';
 
 interface Props {
@@ -11,12 +11,6 @@ interface Props {
   onLater(): void;
 }
 
-/** Digits only, so it reads the same in every UI language. */
-const savedAt = (t: Translator, iso: string) =>
-  new Intl.DateTimeFormat(t.formatLocale, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(
-    new Date(iso),
-  );
-
 /** "Recover unsaved work": the copies a crash left, newest first, each with Recover and Discard. */
 export function RecoverDialog({ rows, onRecover, onDiscard, onLater }: Props) {
   const t = useT();
@@ -25,7 +19,7 @@ export function RecoverDialog({ rows, onRecover, onDiscard, onLater }: Props) {
       <ul className="recover-list">
         {rows.map((row) => (
           <li key={row.key}>
-            <span className="recover-name">{row.name}</span> <span className="hint">{t.t('recovery.saved', { time: savedAt(t, row.updated) })}</span>
+            <span className="recover-name">{row.name}</span> <span className="hint">{t.t('recovery.saved', { time: whenChanged(t, row.updated) })}</span>
             {row.problem && <p role="alert">{t.format(row.problem)}</p>}
             <div className="actions">
               {/* Nothing to recover when the file is gone; a changed file can still be recovered. */}

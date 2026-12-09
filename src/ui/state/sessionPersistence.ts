@@ -126,10 +126,7 @@ export class SessionPersistence {
    */
   async opened(document: OpenDocument, key: string | null): Promise<void> {
     const picked = this.picked;
-    this.picked = null;
-    this.key = null;
-    this.documentId = document.id;
-    if (!this.store || !this.enabled() || document.name === SAMPLE_NAME) return;
+    if (!this.begin(document)) return;
     if (document.path === null || key === null) return this.openedPastedText(picked);
     const found = await this.findReview(key, document.path);
     if (this.documentId !== document.id) return; // another document opened meanwhile
@@ -146,12 +143,17 @@ export class SessionPersistence {
    * offered, since the recovery copy's review was restored instead.
    */
   async openedRecovered(document: OpenDocument, key: string | null): Promise<void> {
+    if (!this.begin(document)) return;
+    if (document.path !== null) this.key = key;
+    else if (this.host.state().settings.keepPastedText) this.key = crypto.randomUUID();
+  }
+
+  /** Forgets the previous document's pick and key; false when this document's review is not saved at all. */
+  private begin(document: OpenDocument): boolean {
     this.picked = null;
     this.key = null;
     this.documentId = document.id;
-    if (!this.store || !this.enabled() || document.name === SAMPLE_NAME) return;
-    if (document.path !== null) this.key = key;
-    else if (this.host.state().settings.keepPastedText) this.key = crypto.randomUUID();
+    return !!this.store && this.enabled() && document.name !== SAMPLE_NAME;
   }
 
   private async openedPastedText(picked: KeyedReview | null): Promise<void> {

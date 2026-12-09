@@ -8,6 +8,11 @@ import type { Variant } from '@/engine/types';
  * The saved-review files in the app's data folder (platform/sessions.ts: the Rust commands in
  * src-tauri/src/sessions.rs; an in-memory fake in tests). Keys are hex or uuid only.
  */
+/** Sorts in place, newest `updated` (ISO 8601) first. */
+export function sortNewestFirst<T>(items: T[], updated: (item: T) => string): void {
+  items.sort((a, b) => (updated(a) < updated(b) ? 1 : updated(a) > updated(b) ? -1 : 0));
+}
+
 export interface SessionFiles {
   /** Writes atomically (temporary file, then rename). */
   save(key: string, json: string): Promise<void>;
@@ -65,7 +70,7 @@ export class SessionStore {
       const review = readReview(json);
       if (review) reviews.push({ key, name: review.name, path: review.path, updated: review.updated, made: review.made, left: review.left });
     }
-    reviews.sort((a, b) => (a.updated < b.updated ? 1 : a.updated > b.updated ? -1 : 0));
+    sortNewestFirst(reviews, (r) => r.updated);
     return { reviews, problems };
   }
 

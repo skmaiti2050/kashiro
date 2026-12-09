@@ -10,7 +10,7 @@ interface Props {
 }
 
 /** Digits only, so it reads the same in every UI language (and the pseudo-locale has no stray English). */
-const whenChanged = (t: Translator, iso: string) =>
+export const whenChanged = (t: Translator, iso: string) =>
   new Intl.DateTimeFormat(t.formatLocale, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(
     new Date(iso),
   );
