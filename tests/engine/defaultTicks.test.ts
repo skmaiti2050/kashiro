@@ -272,7 +272,7 @@ describe('a doubled word right after a mention word is offered but never pre-tic
   it.each([
     ['We went to the the market.', 'the the → the'],
     ['Open files with with care.', 'with with → with'],
-    ['The keyword list has a bug of of one letter.', 'of of → of'],
+    ['The keyword list has a typo of of one letter.', 'of of → of'],
   ])('still starts a real slip ticked: "%s"', async (text, fix) => {
     const { ticked } = await applyAllWithDefaultTicks([{ id: 0, text }]);
     expect(ticked).toEqual([fix]);
