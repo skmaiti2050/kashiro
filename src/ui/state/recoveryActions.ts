@@ -1,18 +1,14 @@
-import type { LanguageEngine } from '@/engine/languageEngine';
-import type { RulesLinter } from '@/engine/linter';
-import type { CheckSession } from '@/engine/session';
 import { restore, snapshot } from '@/engine/sessionSnapshot';
 import type { FormatAdapter } from '@/formats/types';
 import { msg, type Message } from '../i18n/message';
 import { checkOptions } from './checkOptions';
-import type { DecisionTally } from './decisionTally';
 import { explain, openError } from './errors';
 import { PASTED_NAME, UTF8_BOM, type LoadedFile } from './openDocument';
 import type { Recovery } from './recovery';
 import type { CopyList, KeyedCopy, RecoveryCopy } from './recoveryStore';
 import type { Files } from './saveFlow';
 import type { ControllerState } from './sessionController';
-import { fileKey, withReviewPreset } from './sessionPersistence';
+import { fileKey, withReviewPreset, type SessionRestorer } from './sessionPersistence';
 import type { Settings } from './settings';
 
 /** One row of the "Recover unsaved work" dialog. */
@@ -48,14 +44,8 @@ export interface RecoverHost {
   files: Files;
   /** Opens `bytes` as the document; with `recovered`, its review replaces the fresh check. False when not opened. */
   load(name: string, path: string | null, adapter: FormatAdapter, bytes: Uint8Array, isFile: boolean, recovered: KeyedCopy): Promise<boolean>;
-  linter(): Promise<RulesLinter>;
-  scriptEngines: ReadonlyMap<string, LanguageEngine>;
-  now?: () => Date;
+  restorer: SessionRestorer;
   storeSettings(settings: Settings): void;
-  tally: DecisionTally;
-  /** Shows a restored session in place of the fresh check's. */
-  showSession(session: CheckSession): void;
-  announce(message: Message): void;
   /** Counts a change: unsaved work, and a recovery copy written after a pause. */
   markChanged(): void;
   /** Later copies of the open document go under a fresh key. */
@@ -130,16 +120,16 @@ export async function restoreCopy(host: RecoverHost, { key, copy }: KeyedCopy, l
   host.set({ checking: true });
   try {
     const options = checkOptions(settings, snap.variantOverride, snap.documentIgnoredRules, loaded.adapter.language);
-    const deps = { linter: await host.linter(), now: host.now, scriptEngines: host.scriptEngines };
+    const deps = { linter: await host.restorer.linter(), now: host.restorer.now, scriptEngines: host.restorer.scriptEngines };
     const { session, restored, rechecked } = await restore(loaded.paras, snap, options, deps);
     // Typed while restoring: the typed text's own check stands, and the copy's decisions on it are lost.
     if (host.loaded() === loaded) {
       if (settings !== host.state().settings) host.storeSettings(settings);
       host.set({ variantOverride: snap.variantOverride, documentIgnoredRules: [...snap.documentIgnoredRules] });
-      host.tally.reset();
-      host.tally.made(restored);
-      host.showSession(session);
-      host.announce(msg('resume.done', { restored, rechecked }));
+      host.restorer.tally.reset();
+      host.restorer.tally.made(restored);
+      host.restorer.showSession(session);
+      host.restorer.announce(msg('resume.done', { restored, rechecked }));
     }
   } catch (e) {
     // The copy is kept: its review may still be recovered at the next launch. Later copies go under a new key,

@@ -29,7 +29,7 @@ import { RecentProblems } from './recentProblems';
 import { SAMPLE_NAME, SAMPLE_TEXT } from './sample';
 import type { Files, OpenedFile } from './saveFlow';
 import * as saveActions from './saveActions';
-import { fileKey, SessionPersistence, type PersistenceHost, type SavedReviewsState } from './sessionPersistence';
+import { fileKey, SessionPersistence, type PersistenceHost, type SavedReviewsState, type SessionRestorer } from './sessionPersistence';
 import { Recovery } from './recovery';
 import * as recoveryActions from './recoveryActions';
 import { RecoveryStore, type KeyedCopy, type RecoveryFiles } from './recoveryStore';
@@ -142,7 +142,6 @@ export interface Announcement {
 
 const RECHECK_DELAY_MS = 300;
 
-
 /**
  * The desktop flow without React: open → check → review → save. Holds one document and its
  * CheckSession, re-checks typed text after a pause (keeping decisions on unchanged paragraphs), and
@@ -220,6 +219,7 @@ export class SessionController {
   /** AutoRecover: the open document's copy of unsaved work (see Recovery). */
   private readonly recovery: Recovery;
   private readonly recoveryOffers: recoveryActions.RecoveryOffers;
+  private readonly restorer: SessionRestorer;
   private readonly recoverHost: recoveryActions.RecoverHost;
   /** The open document's recovery key: its fileKey, or a new uuid for pasted text and the sample. */
   private recoveryKey: string | null = null;
@@ -265,6 +265,14 @@ export class SessionController {
         else void this.clearRecovery();
       },
     };
+    this.restorer = {
+      linter: () => this.checker.linter(),
+      scriptEngines: this.scriptEngines,
+      now: deps.now,
+      tally: this.tally,
+      showSession: (session) => this.showSession(session),
+      announce: (message) => this.set({ announcement: { message, seq: ++this.announcements } }),
+    };
     this.reviews = new SessionPersistence(this.reviewsHost(), deps.sessions ? new SessionStore(deps.sessions) : null);
     this.adapterFor = deps.adapterFor ?? registryAdapterFor;
     this.recovery = new Recovery(
@@ -286,13 +294,8 @@ export class SessionController {
       adapterFor: this.adapterFor,
       files: deps.files,
       load: (name, path, adapter, bytes, isFile, recovered) => this.load(name, path, adapter, bytes, isFile, recovered),
-      linter: () => this.checker.linter(),
-      scriptEngines: this.scriptEngines,
-      now: deps.now,
+      restorer: this.restorer,
       storeSettings: (settings) => this.settingsHost.storeSettings(settings),
-      tally: this.tally,
-      showSession: (session) => this.showSession(session),
-      announce: (message) => this.set({ announcement: { message, seq: ++this.announcements } }),
       markChanged: () => this.markChanged(),
       newRecoveryKey: () => this.newRecoveryKey(),
       hasUnsavedWork: () => this.hasUnsavedWork(),
@@ -361,12 +364,7 @@ export class SessionController {
     return {
       ...this.settingsHost,
       ...this.saveHost,
-      tally: this.tally,
-      linter: () => this.checker.linter(),
-      scriptEngines: this.scriptEngines,
-      now: this.deps.now,
-      showSession: (session) => this.showSession(session),
-      announce: (message) => this.set({ announcement: { message, seq: ++this.announcements } }),
+      restorer: this.restorer,
       opener: this,
     };
   }

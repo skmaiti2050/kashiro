@@ -18,23 +18,28 @@ import type { ControllerState } from './sessionController';
 import type { KeyedReview, RecentReview, SavedReview, SessionStore } from './sessionStore';
 import { modulesFor, type Settings } from './settings';
 
+/** What restoring a saved or recovered session needs; shared by saved reviews and AutoRecover. */
+export interface SessionRestorer {
+  linter(): Promise<RulesLinter>;
+  /** The proofreading engines by Unicode script name: the ones the check uses, so a resume routes paragraphs alike. */
+  scriptEngines: ReadonlyMap<string, LanguageEngine>;
+  /** The clock (default: the system's). */
+  now?: () => Date;
+  tally: DecisionTally;
+  /** Shows a restored session in place of the fresh check's, dropping any check still running. */
+  showSession(session: CheckSession): void;
+  announce(message: Message): void;
+}
+
 /** What saving and resuming reviews need from the controller. */
 export interface PersistenceHost {
   state(): ControllerState;
   set(patch: Partial<ControllerState>): void;
   /** The open document's paragraphs and adapter; null with nothing open. */
   loaded(): LoadedFile | null;
-  tally: DecisionTally;
-  linter(): Promise<RulesLinter>;
-  /** The proofreading engines by Unicode script name: the ones the check uses, so a resume routes paragraphs alike. */
-  scriptEngines: ReadonlyMap<string, LanguageEngine>;
-  /** The clock (default: the system's). */
-  now?: () => Date;
+  restorer: SessionRestorer;
   /** Shows the new settings and saves them. */
   storeSettings(settings: Settings): void;
-  /** Shows a resumed session in place of the fresh check's, dropping any check still running. */
-  showSession(session: CheckSession): void;
-  announce(message: Message): void;
   markUnsaved(): void;
   files: Files;
   /** Opens a picked Recent review's document as the Open and Paste commands do. */
@@ -98,6 +103,7 @@ export class SessionPersistence {
   ) {
     this.list = store && {
       ...host,
+      announce: (message) => host.restorer.announce(message),
       store,
       enabled: () => this.enabled(),
       pick: (picked) => (this.picked = picked),
@@ -228,9 +234,9 @@ export class SessionPersistence {
     try {
       const options = checkOptions(settings, snap.variantOverride, snap.documentIgnoredRules, loaded.adapter.language);
       const { session, restored, rechecked } = await restore(loaded.paras, snap, options, {
-        linter: await host.linter(),
-        now: host.now,
-        scriptEngines: host.scriptEngines,
+        linter: await host.restorer.linter(),
+        now: host.restorer.now,
+        scriptEngines: host.restorer.scriptEngines,
       });
       if (this.documentId !== documentId) return;
       if (host.loaded() !== loaded) return this.offerAgain(found);
@@ -239,11 +245,11 @@ export class SessionPersistence {
       // Counted as the prompt counts (a rejection of several places is one decision): the saved count when
       // every flag came back, else no more than the flags that did.
       const decisions = restored === snap.decisions.length ? review.made : Math.min(review.made, restored);
-      host.tally.reset();
-      host.tally.made(decisions);
-      host.showSession(session);
+      host.restorer.tally.reset();
+      host.restorer.tally.made(decisions);
+      host.restorer.showSession(session);
       if (decisions > 0) host.markUnsaved();
-      host.announce(msg('resume.done', { restored: decisions, rechecked }));
+      host.restorer.announce(msg('resume.done', { restored: decisions, rechecked }));
     } catch (e) {
       host.set({ error: explain(msg('error.resume'), e, msg('error.resumeNext')), checking: false });
       return;
@@ -296,12 +302,12 @@ export class SessionPersistence {
     const { session, document, settings, variantOverride, documentIgnoredRules } = this.host.state();
     const key = this.key;
     if (!this.store || !key || !session || !document || !this.enabled()) return true;
-    const made = this.host.tally.decided;
+    const made = this.host.restorer.tally.decided;
     try {
       const review: SavedReview = {
         name: document.name,
         path: document.path,
-        updated: (this.host.now?.() ?? new Date()).toISOString(),
+        updated: (this.host.restorer.now?.() ?? new Date()).toISOString(),
         made,
         left: progressOf(session, made).left,
         snapshot: await snapshot(session, { preset: settings.preset, variantOverride, documentIgnoredRules }),
