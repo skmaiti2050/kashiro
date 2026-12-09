@@ -345,6 +345,10 @@ export const TICK_TRUTH: readonly TickTruth[] = [
   { input: 'We said knowlege yesterday.', mayTick: ['knowlege → knowledge @ 8'], ticked: true },
   { input: 'We said responsability yesterday.', mayTick: ['responsability → responsibility @ 8'], ticked: true },
   { input: 'Use the keyword teh here.', mayTick: [] },
+  { input: 'Run `teh` now.', mayTick: [], markdown: true },
+  { input: 'We said teh the the cat.', mayTick: [] },
+  { input: 'Follow #teh for news every day.', mayTick: [] },
+  { input: "The misspelling 'teh' is very common.", mayTick: [] },
   // Task F8 (owner decision 2026-10-26): no a/an swap starts ticked, however right it is.
   { input: 'He ate a apple.', mayTick: [] },
   { input: 'A apple fell. A elephant came.', mayTick: [] },

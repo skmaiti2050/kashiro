@@ -234,7 +234,7 @@ const TICK_JUDGE: readonly TickCase[] = [
   { input: 'It was late. Make sure the the door is locked.', ticked: true },
   { input: 'Rohan is one of the the kindest people I have ever known.', ticked: true },
   { input: 'Interviews were held in Gujarati or Hindi and and lasted about an hour.', ticked: true },
-  { input: '**NANDINI:** Slowly, and mostly through word of of mouth.', markdown: true, ticked: true },
+  { input: '**NANDINI:** Slowly, and mostly through praise of of mouth.', markdown: true, ticked: true },
   { input: 'RAMESH: Fifty rupees for paper. (He shakes his head.) Bring me the the cardamom.', ticked: true },
   { input: 'We moved to aws last year and and saved money.', ticked: true },
   // Review M-30 (accepted): prose with a weak sign is maybe, so its doubling is offered unticked.

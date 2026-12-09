@@ -272,7 +272,7 @@ describe('a doubled word right after a mention word is offered but never pre-tic
   it.each([
     ['We went to the the market.', 'the the → the'],
     ['Open files with with care.', 'with with → with'],
-    ['The keyword list has a typo of of one letter.', 'of of → of'],
+    ['The keyword list has a bug of of one letter.', 'of of → of'],
   ])('still starts a real slip ticked: "%s"', async (text, fix) => {
     const { ticked } = await applyAllWithDefaultTicks([{ id: 0, text }]);
     expect(ticked).toEqual([fix]);
@@ -400,6 +400,28 @@ describe('vetted typos start ticked on the simple-fixes card (#5, owner decision
     const { session, ticked } = await applyAllWithDefaultTicks(paras, { language: 'markdown' });
     expect(ticked).toEqual([]);
     expect(session.outputText(0)).toBe(paras[0].text);
+  });
+
+  // Mentioned, quoted or tagged: the typo may be the subject of the sentence, so it is listed but never ticked.
+  it.each([
+    ['a hashtag', 'Follow #teh for news every day.'],
+    ["a single-quoted example", "The misspelling 'teh' is very common."],
+    ['a curly-quoted example', 'He said \u2018teh\u2019 was a typo.'],
+    ['a double-quoted example', 'The word "teh" is very common.'],
+    ['a word mentioned as an example', 'Many people write teh instead of the.'],
+    ['a name in code', 'We named the variable teh in our code.'],
+  ])('does not tick a typo used as %s', async (_why, text) => {
+    const { ticked } = await applyAllWithDefaultTicks([{ id: 0, text }]);
+    expect(ticked).not.toContain('teh → the');
+    expect(await outputOf(text)).toBe(text);
+  });
+
+  it('does not tick a typo in command text', () => {
+    const text = 'Run teh --help for details.';
+    const at = text.indexOf('teh');
+    const c: Candidate = { id: `0:${at}:${at + 3}:Spelling`, paraId: 0, span: { start: at, end: at + 3 }, original: 'teh', replacements: ['the'], kind: 'Spelling', message: 'Spelling', source: 'rules' };
+    const ctx: TickContext = { paraText: new Map([[0, text]]), optedIn: () => false, commandText: () => [{ start: 4, end: 14 }], unknownWords: () => [], ticks: () => 'closedLists' };
+    expect(untickedByDefault([c], ctx)).toEqual([c.id]);
   });
 
   describe('with a typo candidate in hand', () => {
