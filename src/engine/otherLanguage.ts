@@ -42,6 +42,17 @@ export function findForeignSentences(candidates: Candidate[], paraText: Readonly
   return sentencesWhere(candidates, paraText, (flags, sentence) => flags.length * 2 > countWords(sentence));
 }
 
+/** The foreign sentences (findForeignSentences) that are recognisably another Latin-script language (isOtherLatinSentence). */
+export function findOtherLatinSentences(foreign: ReadonlyMap<number, Span[]>, paraText: ReadonlyMap<number, string>): Map<number, Span[]> {
+  const found = new Map<number, Span[]>();
+  for (const [paraId, spans] of foreign) {
+    const text = paraText.get(paraId) ?? '';
+    const kept = spans.filter((s) => isOtherLatinSentence(text.slice(s.start, s.end)));
+    if (kept.length) found.set(paraId, kept);
+  }
+  return found;
+}
+
 /**
  * paraId → the sentences with a Spelling/Typo flag of a romanised Indian-language word ("dhaba te ate makki di
  * roti"). A two-letter "slip" there is more likely a word of that language (Punjabi "te", "and") than a typo.

@@ -8,6 +8,7 @@ import type { TierContext } from '@/engine/tiers';
 import { findLockedSpans } from '@/engine/factLock';
 import { findInvisible } from '@/engine/hygiene';
 import { createLinter } from '@/engine/linter';
+import { findForeignSentences, findOtherLatinSentences } from '@/engine/otherLanguage';
 
 // tierOf and buildDecisions judge lowercase flags as romanised Indian-language words; a session loads the model itself.
 beforeAll(() => loadRomanisedModel());
@@ -1020,5 +1021,62 @@ describe('heading title case (spec §2: no nagging about house style)', () => {
   });
   it('other Capitalization fixes are unaffected', () => {
     expect(tierOf(cand({ original: 'i', replacements: ['I'], kind: 'Capitalization' }), ctx())).toBe('safe');
+  });
+});
+
+describe('foreign Latin-script sentences (#40)', () => {
+  /** The tier of every flag the real linter (plus hygiene) raises on `text`. */
+  async function tiersOfText(text: string) {
+    const l = await createLinter('American');
+    const paras = [{ id: 0, text }];
+    const found = [...(await l.lintParagraphs(paras, 'plaintext')), ...findInvisible(paras[0])];
+    const paraText = new Map([[0, text]]);
+    const foreignSentences = findForeignSentences(found, paraText);
+    const c = ctx({ paraText, foreignSentences, otherLatinSentences: findOtherLatinSentences(foreignSentences, paraText) });
+    return found.map((f) => ({ f, tier: tierOf(f, c) }));
+  }
+  const rulesTiers = (all: { f: Candidate; tier: Tier }[]) => all.filter((x) => x.f.source === 'rules');
+
+  it.each(["C'est la vie, mon ami, je suis très content.", 'Ich bin heute sehr glücklich.'])('hides every rules flag in %s', async (text) => {
+    const rules = rulesTiers(await tiersOfText(text));
+    expect(rules.length).toBeGreaterThan(0);
+    expect(rules.every((x) => x.tier === 'hidden')).toBe(true);
+  });
+
+  it.each([
+    'Teh kubectl rollout restart deploy/api-gw wasn\'t idempotent.',
+    "He said c'est la vie and teh left.",
+  ])('keeps "teh" in %s', async (text) => {
+    const teh = (await tiersOfText(text)).find((x) => x.f.original.toLowerCase() === 'teh');
+    expect(teh).toBeDefined();
+    expect(teh!.tier).not.toBe('hidden');
+  });
+
+  it('keeps a hygiene flag in a French sentence', async () => {
+    const all = await tiersOfText("C'est la vie, mon ami, je suis très con\u200Btent.");
+    const hygiene = all.find((x) => x.f.source === 'hygiene');
+    expect(hygiene).toBeDefined();
+    expect(hygiene!.tier).not.toBe('hidden');
+  });
+
+  it('hides only the French sentence of a mixed paragraph', async () => {
+    const text = "The report is ready. C'est la vie, mon ami, je suis très content. Teh end.";
+    const all = await tiersOfText(text);
+    const french = rulesTiers(all).filter((x) => x.f.span.start > text.indexOf("C'est") && x.f.span.end < text.indexOf('Teh'));
+    expect(french.length).toBeGreaterThan(0);
+    expect(french.every((x) => x.tier === 'hidden')).toBe(true);
+    expect(all.find((x) => x.f.original === 'Teh')!.tier).not.toBe('hidden');
+  });
+
+  it('findOtherLatinSentences keeps the French span and drops the romanised Bengali one', () => {
+    const french = "C'est la vie, mon ami, je suis très content.";
+    const bengali = 'ami kal school te jabo.';
+    const text = `${french} ${bengali}`;
+    const spans = [
+      { start: 0, end: french.length },
+      { start: french.length + 1, end: text.length },
+    ];
+    const result = findOtherLatinSentences(new Map([[0, spans]]), new Map([[0, text]]));
+    expect(result.get(0)).toEqual([spans[0]]);
   });
 });

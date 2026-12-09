@@ -10,7 +10,7 @@ import { PRESETS } from './presets';
 import { findContractions } from './contractions';
 import { improveSuggestions, withoutOffensiveSuggestions } from './suggestions/improve';
 import { resolveModules } from './modules';
-import { findForeignSentences, findRomanisedSentences, loadModelIfNeeded } from './otherLanguage';
+import { findForeignSentences, findOtherLatinSentences, findRomanisedSentences, loadModelIfNeeded } from './otherLanguage';
 import { byPosition, type CheckOptions } from './sessionTypes';
 import { findConfusables, replacesLinterFlag } from './confusables';
 import type { EngineCapabilities, EngineResult, LanguageEngine } from './languageEngine';
@@ -156,6 +156,7 @@ async function checkEnglish(
     paraText,
     variant,
     foreignSentences,
+    otherLatinSentences: findOtherLatinSentences(foreignSentences, paraText),
     romanisedSentences,
     listParagraphs: new Set(paras.filter((p) => p.listItem).map((p) => p.id)),
   };

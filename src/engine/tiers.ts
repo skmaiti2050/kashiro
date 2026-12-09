@@ -43,6 +43,8 @@ export interface TierContext {
   variant?: Variant;
   /** paraId → sentences mostly in another language (findForeignSentences): no word there is auto-fixed. */
   foreignSentences?: Map<number, Span[]>;
+  /** paraId → foreign sentences in another Latin-script language: their rules flags are hidden (#40). */
+  otherLatinSentences?: Map<number, Span[]>;
   /** paraId → sentences with a romanised Indian-language word (findRomanisedSentences): no two-letter fix there. */
   romanisedSentences?: Map<number, Span[]>;
   /** The optional modules this check runs with (default DEFAULT_MODULES). */
@@ -309,6 +311,8 @@ export function tierOf(c: Candidate, ctx: TierContext): Tier {
   if (lowersAcronym(c)) return 'hidden';
   if (paraText !== undefined && isListLabelFlag(c, paraText, ctx.listParagraphs?.has(c.paraId) ?? false)) return 'hidden';
   if (isIgnoredRule(c, ctx)) return 'hidden';
+  // A French or German sentence is not English to proofread; before the overrides so none can lift it back (#40).
+  if (c.source === 'rules' && (ctx.otherLatinSentences?.get(c.paraId) ?? []).some((s) => overlaps(c.span, s))) return 'hidden';
   const override = ctx.userTierOverrides?.[c.kind];
   // The engine's trust policy picks the base rules (spec G2); every check below can only lower a tier, so it is shared.
   const engine = ctx.paragraphEngines?.get(c.paraId);
