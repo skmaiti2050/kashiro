@@ -13,18 +13,18 @@ import type { Variant } from '@/engine/types';
 import { transliterateWord, type XlitModel } from '@/engine/xlit/transliterate';
 import { adapterFor as registryAdapterFor } from '@/formats/registry';
 import type { FormatAdapter } from '@/formats/types';
-import { afterAction, withNotChecked } from './announce';
+import { withNotChecked } from './announce';
 import type { MessageKey } from '../i18n/catalogues';
 import { msg, type Message } from '../i18n/message';
 import { UnreadableFileError } from '@/formats/fileProblems';
-import { explain, openError, plainError } from './errors';
+import { explain, openError } from './errors';
 import { checkOptions, currentDepth } from './checkOptions';
 import { DocumentChecker, type CheckResult } from './documentChecker';
 import { DecisionTally } from './decisionTally';
+import * as decisionActions from './decisionActions';
 import { sameParagraphs } from './documentText';
 import { PASTED_NAME, readDocument, readTypedText, type LoadedFile, type OpenDocument } from './openDocument';
 import { proofreadingLabels } from '../proofreadingLabels';
-import { progressOf } from './progress';
 import { RecentProblems } from './recentProblems';
 import { SAMPLE_NAME, SAMPLE_TEXT } from './sample';
 import type { Files, OpenedFile } from './saveFlow';
@@ -41,7 +41,7 @@ import { Conversions } from './conversions';
 import { NO_AI, type AiState } from './aiState';
 import { modulesFor, type Settings } from './settings';
 import * as settingsActions from './settingsActions';
-import { appliedInBatch, appliedOffer, rejectedOffer, type UndoOffer } from './undoOffer';
+import type { UndoOffer } from './undoOffer';
 
 export type { Files, OpenedFile, SavedFile } from './saveFlow';
 export type { RecoveryOffer, RecoveryRow } from './recoveryActions';
@@ -142,9 +142,6 @@ export interface Announcement {
 
 const RECHECK_DELAY_MS = 300;
 
-/** The edits the session writes into the text, as one string: equal strings mean the same text. */
-const editsOf = (session: CheckSession) => JSON.stringify(session.acceptedEdits());
-const appliedIds = (session: CheckSession) => new Set(userDecisions(session).filter((d) => d.status === 'applied').map((d) => d.candidateId));
 
 /**
  * The desktop flow without React: open → check → review → save. Holds one document and its
@@ -173,6 +170,16 @@ export class SessionController {
   private announcements = 0;
   /** Undo toasts shown: each new one is a new `seq`, so its timer starts again. */
   private offers = 0;
+  private readonly decisionHost: decisionActions.DecisionHost = {
+    state: () => this.state,
+    set: (patch) => this.set(patch),
+    tally: this.tally,
+    markChanged: () => this.markChanged(),
+    reviewsChanged: () => this.reviews.changed(),
+    noteApplied: (ids) => this.checker.noteApplied(ids),
+    nextOfferSeq: () => ++this.offers,
+    nextAnnouncementSeq: () => ++this.announcements,
+  };
   private readonly settingsHost: settingsActions.SettingsHost = {
     state: () => this.state,
     set: (patch) => this.set(patch),
@@ -190,7 +197,7 @@ export class SessionController {
       this.recovery.changed();
     },
     markUnsaved: () => this.markChanged(),
-    announce: (verb) => this.set({ announcement: this.announcement(verb) }),
+    announce: (verb) => this.set({ announcement: decisionActions.announcement(this.decisionHost, verb) }),
     dropLinter: () => this.checker.dropLinter(),
     recheck: () => this.recheck(),
     modulesChanged: async () => {
@@ -327,13 +334,13 @@ export class SessionController {
       ...this.helperHost,
       helperInstalled: this.helperInstalled,
       announce: (message) => this.set({ announcement: { message, seq: ++this.announcements } }),
-      applyRewrites: (ids) => this.act((s) => s.applyRewrites(ids), () => this.tally.made(ids.length), 'verb.applied'),
+      applyRewrites: (ids) => decisionActions.act(this.decisionHost, (s) => s.applyRewrites(ids), () => this.tally.made(ids.length), 'verb.applied'),
     });
     const loadXlitModel = deps.loadXlitModel;
     this.conversions = new Conversions({
       ...this.helperHost,
       announce: (message) => this.set({ announcement: { message, seq: ++this.announcements } }),
-      applyConversions: (ids) => this.act((s) => s.applyConversions(ids), () => this.tally.made(ids.length), 'verb.applied'),
+      applyConversions: (ids) => decisionActions.act(this.decisionHost, (s) => s.applyConversions(ids), () => this.tally.made(ids.length), 'verb.applied'),
       loadTransliterator: loadXlitModel
         ? async () => {
             const model = await loadXlitModel();
@@ -596,71 +603,25 @@ export class SessionController {
   // ---- review --------------------------------------------------------------
 
   accept(decisionId: string, replacementIndex = 0): void {
-    this.act((s) => s.accept(decisionId, replacementIndex), () => this.tally.made(1), 'verb.accepted');
+    decisionActions.accept(this.decisionHost, decisionId, replacementIndex);
   }
 
   reject(decisionId: string): void {
-    this.rejectTogether(decisionId, (s) => s.reject(decisionId), 'verb.rejected');
+    decisionActions.reject(this.decisionHost, decisionId);
   }
 
   ignoreAll(decisionId: string): void {
-    this.rejectTogether(decisionId, (s) => s.ignoreAll(decisionId), 'verb.ignored');
-  }
-
-  /**
-   * Rejects a decision as one: "Review again" on several of its places gives back one decision made, not one
-   * each. A flag with nothing to apply is announced as dismissed, as its button says.
-   */
-  private rejectTogether(decisionId: string, change: (s: CheckSession) => void, verb: MessageKey): void {
-    const session = this.state.session;
-    if (!session) return;
-    const { top, more } = session.decisions();
-    const places = [...top, ...more].find((d) => d.id === decisionId)?.candidateIds ?? [decisionId];
-    const replacements = new Map(session.candidates().map((c) => [c.id, c.replacements.length]));
-    const flagOnly = places.every((id) => replacements.get(id) === 0);
-    const said = flagOnly ? 'verb.dismissed' : verb;
-    this.act(change, () => this.tally.rejected(decisionId, places), said, () => rejectedOffer(places, said, ++this.offers));
+    decisionActions.ignoreAll(this.decisionHost, decisionId);
   }
 
   /** "Apply" after the batch preview: the chosen places as one change, undone together by undoBatch. */
   applyBatch(decisionId: string, candidateIds: string[], replacementIndex = 0): void {
-    let batchId = '';
-    this.act(
-      (s) => (batchId = s.applyBatch(decisionId, candidateIds, replacementIndex)),
-      () => this.tally.made(1),
-      'verb.applied',
-      (s) => appliedOffer(s, batchId, ++this.offers),
-    );
+    decisionActions.applyBatch(this.decisionHost, decisionId, candidateIds, replacementIndex);
   }
 
-  /**
-   * The undo toast's Undo (Task F21b item 8): takes back exactly what its action did, with the engine's own undo. An
-   * applied batch is undone (applied → rejected) and then sent back to review, as it was before the Apply; rejected
-   * places go back to review, as "Review again" in the change log does. Returns the first place back in review, for
-   * the panel to show, or null when there was nothing to undo.
-   */
+  /** See decisionActions.undoBigAction. */
   undoBigAction(): string | null {
-    const offer = this.state.undoOffer;
-    const session = this.state.session;
-    if (!offer || !session) return null;
-    if (offer.kind === 'applied') {
-      const ids = appliedInBatch(session, offer.batchId);
-      this.act(
-        (s) => {
-          s.undoBatch(offer.batchId);
-          for (const id of ids) s.undo(id);
-        },
-        () => this.tally.made(-1),
-        'verb.undone',
-      );
-      return ids[0] ?? null;
-    }
-    this.act(
-      (s) => offer.ids.forEach((id) => s.undo(id)),
-      () => offer.ids.forEach((id) => this.tally.reopen(id)),
-      'verb.backToReview',
-    );
-    return offer.ids[0];
+    return decisionActions.undoBigAction(this.decisionHost);
   }
 
   /** The undo toast timed out or was dismissed. */
@@ -669,22 +630,12 @@ export class SessionController {
   }
 
   undoBatch(batchId: string): void {
-    this.act((s) => s.undoBatch(batchId), () => {}, 'verb.undone');
+    decisionActions.undoBatch(this.decisionHost, batchId);
   }
 
-  /**
-   * Undo from the change log: applied → rejected, rejected → back to review. Back to review gives back one
-   * decision made, once per rejection (a rejected batch's places come back one by one).
-   */
+  /** Undo from the change log (see decisionActions.undo). */
   undo(candidateId: string): void {
-    const status = this.state.session?.outcomes().find((o) => o.candidate.id === candidateId)?.status;
-    this.act(
-      (s) => s.undo(candidateId),
-      () => {
-        if (status === 'rejected') this.tally.reopen(candidateId);
-      },
-      status === 'rejected' ? 'verb.backToReview' : 'verb.undone',
-    );
+    decisionActions.undo(this.decisionHost, candidateId);
   }
 
   /** See settingsActions.ignoreRule. */
@@ -792,41 +743,6 @@ export class SessionController {
   private releaseModules(modules: ModuleSwitches): void {
     if (!modules.aiRewrites) this.ai.stop();
     helperActions.releaseModules(this.helperHost, modules);
-  }
-
-  /**
-   * Runs a review action and, only once it succeeded, `count` (how it moves the tally of decisions made) and
-   * the announcement "<verb>. N of M left.". A failure is shown, not thrown.
-   */
-  /**
-   * Makes a change to the review: `change` on the session, then `count` on the tally. `offer` gives the undo toast
-   * a big action shows; any other change takes an earlier toast away.
-   */
-  private act(change: (s: CheckSession) => void, count: () => void, verb: MessageKey, offer?: (s: CheckSession) => UndoOffer | null): void {
-    const session = this.state.session;
-    if (!session) return;
-    const editsBefore = editsOf(session);
-    const appliedBefore = this.state.checking ? appliedIds(session) : null;
-    try {
-      change(session);
-    } catch (e) {
-      this.set({ error: plainError(e) });
-      return;
-    }
-    if (appliedBefore) this.checker.noteApplied([...appliedIds(session)].filter((id) => !appliedBefore.has(id)));
-    this.markChanged();
-    count();
-    // A reject or "Review again" changes no text, so an open preview stays.
-    const textChanges = this.state.textChanges + (editsOf(session) === editsBefore ? 0 : 1);
-    const undoOffer = offer?.(session) ?? null;
-    this.set({ error: null, decided: this.tally.decided, announcement: this.announcement(msg(verb)), textChanges, undoOffer });
-    this.reviews.changed();
-  }
-
-  private announcement(verb: Message): Announcement | null {
-    const session = this.state.session;
-    if (!session) return null;
-    return { message: afterAction(verb, progressOf(session, this.tally.decided)), seq: ++this.announcements };
   }
 
   // ---- saving --------------------------------------------------------------
