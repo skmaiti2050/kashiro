@@ -2,6 +2,8 @@ import type { Decision } from '@/engine/decisions';
 import type { Candidate } from '@/engine/types';
 import { msg, type Message } from '../i18n/message';
 import type { Translator } from '../i18n/translator';
+import type { CheckSession } from '@/engine/session';
+import { proofreadingLabels } from '../proofreadingLabels';
 import type { ReviewProgress } from './progress';
 import { suggestionSpeech } from './readAloud';
 
@@ -26,4 +28,24 @@ export function withNotChecked(finished: Message, notChecked: number): Message {
 export function afterAction(verb: Message, progress: ReviewProgress): Message {
   if (progress.left === 0) return msg('announce.afterAll', { verb });
   return msg('announce.after', { verb, left: progress.left, total: progress.total });
+}
+
+/**
+ * The announcement for a finished check. Never lets "nothing to decide" read as an all-clear for text that was not
+ * checked, as the panel says it.
+ */
+export function checkedAnnouncement(session: CheckSession): Message {
+  const setAside = session.otherScriptParagraphs().length;
+  const passages = session.uncheckedPassages().length;
+  // Whole paragraphs of another script only: the older wording fits; a passage can be any language.
+  const labels = proofreadingLabels(session);
+  const checked =
+    passages > 0
+      ? labels.announcePassages
+      : setAside > 0
+        ? labels.announceOnly
+        : !session.hasCheckedText()
+          ? labels.announceNothing
+          : 'announce.checked';
+  return withNotChecked(msg(checked, { count: session.rankedDecisionCount() }), session.uncheckedParagraphs().length);
 }

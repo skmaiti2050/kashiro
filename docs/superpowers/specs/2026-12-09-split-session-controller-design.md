@@ -9,7 +9,7 @@
 - Move the check pipeline into its own class, `DocumentChecker`, which owns its state behind a small interface.
 - Move the review (decision) actions into `decisionActions.ts`, following the existing `*Actions.ts` pattern (`settingsActions`, `saveActions`, `helperActions`, `recoveryActions`).
 - Narrow `RecoverHost` (the other #12 follow-up) by sharing one restore dependency object with `PersistenceHost` instead of duplicating six fields.
-- Get the controller to about 550–600 lines. Every new file stays under 300.
+- Get the controller to about 750 lines. About 150 lines are one- to three-line public delegators that must stay on the class, and the host wiring and result handlers close over private fields, so moving them would take a wide host, which this spec rules out. Every new file stays under 300.
 
 ## Non-goals
 

@@ -5,16 +5,15 @@ import type { LanguageEngine } from '@/engine/languageEngine';
 import { createScriptEngines } from '@/engine/scriptEngines';
 import type { Dictionary } from '@/engine/dictionary/lookup';
 import { withTitleCaseLowered } from '@/engine/dictionaryWords';
-import type { RulesLinter } from '@/engine/linter';
 import type { Rewriter } from '@/engine/llm/suggest';
 import type { ModuleSwitches } from '@/engine/modules';
 import type { PresetId } from '@/engine/presets';
 import type { Variant } from '@/engine/types';
-import { transliterateWord, type XlitModel } from '@/engine/xlit/transliterate';
+import { transliterateWord } from '@/engine/xlit/transliterate';
 import { adapterFor as registryAdapterFor } from '@/formats/registry';
 import type { FormatAdapter } from '@/formats/types';
-import { withNotChecked } from './announce';
-import type { MessageKey } from '../i18n/catalogues';
+import { checkedAnnouncement } from './announce';
+import { initialState, type ControllerDeps, type ControllerState } from './controllerTypes';
 import { msg, type Message } from '../i18n/message';
 import { UnreadableFileError } from '@/formats/fileProblems';
 import { explain, openError } from './errors';
@@ -24,121 +23,27 @@ import { DecisionTally } from './decisionTally';
 import * as decisionActions from './decisionActions';
 import { sameParagraphs } from './documentText';
 import { PASTED_NAME, readDocument, readTypedText, type LoadedFile, type OpenDocument } from './openDocument';
-import { proofreadingLabels } from '../proofreadingLabels';
 import { RecentProblems } from './recentProblems';
 import { SAMPLE_NAME, SAMPLE_TEXT } from './sample';
-import type { Files, OpenedFile } from './saveFlow';
+import type { OpenedFile } from './saveFlow';
 import * as saveActions from './saveActions';
-import { fileKey, SessionPersistence, type PersistenceHost, type SavedReviewsState, type SessionRestorer } from './sessionPersistence';
+import { fileKey, SessionPersistence, type PersistenceHost, type SessionRestorer } from './sessionPersistence';
 import { Recovery } from './recovery';
 import * as recoveryActions from './recoveryActions';
-import { RecoveryStore, type KeyedCopy, type RecoveryFiles } from './recoveryStore';
-import { SessionStore, type SessionFiles } from './sessionStore';
-import { OptionalModules, type HelperBackend, type ModuleLoaders } from './optionalModules';
+import { RecoveryStore, type KeyedCopy } from './recoveryStore';
+import { SessionStore } from './sessionStore';
+import { OptionalModules } from './optionalModules';
 import * as helperActions from './helperActions';
 import { AiSuggestions } from './aiSuggestions';
 import { Conversions } from './conversions';
-import { NO_AI, type AiState } from './aiState';
-import { modulesFor, type Settings } from './settings';
+import { modulesFor } from './settings';
 import * as settingsActions from './settingsActions';
-import type { UndoOffer } from './undoOffer';
 
 export type { Files, OpenedFile, SavedFile } from './saveFlow';
 export type { RecoveryOffer, RecoveryRow } from './recoveryActions';
 export { DOCX_NOTE, type OpenDocument } from './openDocument';
 
-export interface ControllerDeps {
-  files: Files;
-  /** The settings loaded at start-up. */
-  settings: Settings;
-  saveSettings(settings: Settings): Promise<void>;
-  /** The UI passes one built with harper.js/binary (the separate .wasm asset). */
-  createLinter(variant: Variant, words: string[]): Promise<RulesLinter>;
-  /** Defaults to the format registry; tests pass adapters that refuse edits. */
-  adapterFor?: (fileName: string) => FormatAdapter | null;
-  now?: () => Date;
-  /** The proofreading engines by Unicode script name; defaults to the registry (createScriptEngines). */
-  scriptEngines?: ReadonlyMap<string, LanguageEngine>;
-  /** Loaders of the optional data and helper modules (see OptionalModules). */
-  loadDictionary?: ModuleLoaders['loadDictionary'];
-  startHelper?: ModuleLoaders['startHelper'];
-  stopHelper?: ModuleLoaders['stopHelper'];
-  /** The writing helper's model file (Settings › Modules); without it no model can be chosen. */
-  models?: ModelFiles;
-  /**
-   * False when the writing helper's files are not installed (the version without AI): Settings says so and AI
-   * rewrites stay off whatever the saved switch says. Default true.
-   */
-  helperInstalled?: boolean;
-  /** The saved-review files in the app's data folder; without them no review is saved. */
-  sessions?: SessionFiles;
-  /** The AutoRecover copies in the app's data folder; without them no copy is kept. */
-  recovery?: RecoveryFiles;
-  /** Waits while the browser handles input between chunks of a long check (default yieldToBrowser). */
-  yieldToBrowser?: () => Promise<void>;
-  /**
-   * Subscribes to the platform's storage loss (platform/settings.ts): the listener is called once, at once if the
-   * browser already keeps nothing. The controller then shows notice.noStorage.
-   */
-  onStorageLost?: (listener: () => void) => void;
-  /** The IndicXlit model ("Convert to Hindi"), loaded on first use; without it the action never shows. */
-  loadXlitModel?: () => Promise<XlitModel>;
-  /** This build's next step when the model cannot load (platform xlitModel.ts). Default convert.modelErrorNext. */
-  xlitLoadFailedNext?: MessageKey;
-}
-
-/** Choosing the writing helper's model: the open dialog, and the chosen file's SHA-256. */
-export interface ModelFiles {
-  /** The .gguf file the user picked, or null when cancelled. */
-  choose(): Promise<string | null>;
-  hash(path: string): Promise<string>;
-}
-
-export interface ControllerState extends SavedReviewsState {
-  phase: 'empty' | 'checking' | 'ready';
-  document: OpenDocument | null;
-  session: CheckSession | null;
-  settings: Settings;
-  /** The variant the user picked for this document, or null to use the detected one. */
-  variantOverride: Variant | null;
-  /** Kept as messages, so they show in whatever language is active (see i18n/message.ts). */
-  notice: Message | null;
-  error: Message | null;
-  /** Typed text waits for its re-check, or a re-check is running (the status bar's "Checking…"). */
-  checking: boolean;
-  /** The name of the file being read, until it is shown (the document area's "Opening…"). */
-  opening: string | null;
-  /** Decisions the user made since the document was opened (the progress header's "of M"). */
-  decided: number;
-  /** Kinds dismissed with "This rule in this document": dropped when another document is opened. */
-  documentIgnoredRules: string[];
-  /** What the screen reader says after a decision ("Accepted. 4 of 9 left."); `seq` is new each time. */
-  announcement: Announcement | null;
-  /** The undo toast after a big action, until the next change to the review (undoOffer.ts). */
-  undoOffer: UndoOffer | null;
-  /** A chosen model file is being hashed (a few seconds for gigabytes). */
-  checkingModel: boolean;
-  /** The build running the writing helper (Settings shows it), or null while none runs. */
-  helperBackend: HelperBackend | null;
-  /** The AI suggestions group: progress, its last notice, a suggestion to bring up. */
-  ai: AiState;
-  /** "Convert to Hindi" sentences done and to do, while a run lasts. */
-  conversion: { done: number; total: number } | null;
-  /** Bumped on every change: the session is mutable, so views re-read it when this moves. */
-  revision: number;
-  /**
-   * Bumped on every change to the document's text, whatever made it: typing, or an edit applied or taken back in
-   * place (a card, an AI suggestion, the change log). An open batch preview closes when it moves (useOpenPreview).
-   */
-  textChanges: number;
-  /** "Recover unsaved work": copies left by an unclean exit, or the reopened file's own copy. */
-  recoveryOffer: recoveryActions.RecoveryOffer | null;
-}
-
-export interface Announcement {
-  message: Message;
-  seq: number;
-}
+export type { ControllerDeps, ModelFiles, ControllerState, Announcement } from './controllerTypes';
 
 const RECHECK_DELAY_MS = 300;
 
@@ -271,7 +176,7 @@ export class SessionController {
       now: deps.now,
       tally: this.tally,
       showSession: (session) => this.showSession(session),
-      announce: (message) => this.set({ announcement: { message, seq: ++this.announcements } }),
+      announce: (message) => this.announce(message),
     };
     this.reviews = new SessionPersistence(this.reviewsHost(), deps.sessions ? new SessionStore(deps.sessions) : null);
     this.adapterFor = deps.adapterFor ?? registryAdapterFor;
@@ -309,40 +214,17 @@ export class SessionController {
       updateSettings: (patch) => settingsActions.updateSettings(this.settingsHost, patch),
       clock: deps.now && (() => deps.now!().getTime()), // also times the helper
     };
-    this.state = {
-      phase: 'empty',
-      document: null,
-      session: null,
-      settings: deps.settings,
-      variantOverride: null,
-      notice: null,
-      error: null,
-      checking: false,
-      opening: null,
-      decided: 0,
-      documentIgnoredRules: [],
-      announcement: null,
-      undoOffer: null,
-      resumeOffer: null,
-      recentReviews: [],
-      checkingModel: false,
-      helperBackend: null,
-      ai: NO_AI,
-      conversion: null,
-      revision: 0,
-      textChanges: 0,
-      recoveryOffer: null,
-    };
+    this.state = initialState(deps.settings);
     this.ai = new AiSuggestions({
       ...this.helperHost,
       helperInstalled: this.helperInstalled,
-      announce: (message) => this.set({ announcement: { message, seq: ++this.announcements } }),
+      announce: (message) => this.announce(message),
       applyRewrites: (ids) => decisionActions.act(this.decisionHost, (s) => s.applyRewrites(ids), () => this.tally.made(ids.length), 'verb.applied'),
     });
     const loadXlitModel = deps.loadXlitModel;
     this.conversions = new Conversions({
       ...this.helperHost,
-      announce: (message) => this.set({ announcement: { message, seq: ++this.announcements } }),
+      announce: (message) => this.announce(message),
       applyConversions: (ids) => decisionActions.act(this.decisionHost, (s) => s.applyConversions(ids), () => this.tally.made(ids.length), 'verb.applied'),
       loadTransliterator: loadXlitModel
         ? async () => {
@@ -535,6 +417,10 @@ export class SessionController {
     return this.checker.recheck(this.loaded);
   }
 
+  private announce(message: Message): void {
+    this.set({ announcement: { message, seq: ++this.announcements } });
+  }
+
   /** Shows a check's result: carries decisions from the session it replaces, announces and saves. */
   private showChecked({ session, before, unchanged, copies, applyLost }: CheckResult): void {
     let rewriteDropped = false;
@@ -550,20 +436,7 @@ export class SessionController {
       rewriteDropped = session.droppedAppliedRewrites().length > 0;
     }
     // A new document's result is announced; a re-check while typing stays quiet.
-    // Never let "nothing to decide" read as an all-clear for text that was not checked, as the panel says it.
-    const setAside = session.otherScriptParagraphs().length;
-    const passages = session.uncheckedPassages().length;
-    // Whole paragraphs of another script only: the older wording fits; a passage can be any language.
-    const labels = proofreadingLabels(session);
-    const checked =
-      passages > 0
-        ? labels.announcePassages
-        : setAside > 0
-          ? labels.announceOnly
-          : !session.hasCheckedText()
-            ? labels.announceNothing
-            : 'announce.checked';
-    const finished = withNotChecked(msg(checked, { count: session.rankedDecisionCount() }), session.uncheckedParagraphs().length);
+    const finished = checkedAnnouncement(session);
     const announcement = before ? {} : { announcement: { message: finished, seq: ++this.announcements } };
     // "Nothing can be saved until the text is checked" (or a save refused for it) is no longer true.
     const error = this.state.error;
