@@ -1,7 +1,8 @@
 /** Words that mark a sentence as French, Spanish, German, Portuguese or Italian: "est", "muy", "ich", "não", "molto". */
 // Provisional pending native review.
 // Left out on purpose: words also common in romanised Indian languages (se, me, de, la, na, no, to, main, che, tu,
-// pas, des, ami, je, mon, bin, uma, con, hoy) or in English (a, in, is, for, per, non, come, was, die, also, para, yo).
+// pas, des, ami, je, mon, bin, uma, con, hoy) or in English
+// (a, in, is, for, per, non, come, was, die, also, para, yo, and the names mia, el as in "Mia", "El Paso").
 export const OTHER_LATIN_MARKERS: Readonly<
   Record<'french' | 'spanish' | 'german' | 'portuguese' | 'italian', ReadonlySet<string>>
 > = {
@@ -9,9 +10,11 @@ export const OTHER_LATIN_MARKERS: Readonly<
     'est', 'une', 'les', 'avec', 'pour', 'dans', "c'est", 'nous', 'vous', 'très', 'mais', 'sont', 'suis',
     'elle', 'ils', 'être', 'bonjour', 'merci', 'aussi', 'cette',
   ]),
+  // Spanish, German and Italian markers after "hola", "schon" and "una" were chosen while writing the gate fixtures
+  // (pending native review), so recall on those fixtures overstates real recall.
   spanish: new Set([
     'estoy', 'muy', 'los', 'las', 'una', 'por', 'pero', 'está', 'como', 'ellos', 'tengo', 'quiero',
-    'gracias', 'también', 'mucho', 'nosotros', 'esta', 'bueno', 'hola', 'mis', 'cuando', 'hace', 'el',
+    'gracias', 'también', 'mucho', 'nosotros', 'esta', 'bueno', 'hola', 'mis', 'cuando', 'hace',
   ]),
   german: new Set([
     'ich', 'und', 'nicht', 'sehr', 'ist', 'heute', 'ein', 'eine', 'mit', 'auch', 'wir', 'sind',
@@ -23,7 +26,7 @@ export const OTHER_LATIN_MARKERS: Readonly<
   ]),
   italian: new Set([
     'oggi', 'sono', 'molto', 'gli', 'anche', 'questo', 'perché', 'della', 'ciao', 'grazie', 'siamo',
-    'voglio', 'sei', 'amici', 'bene', 'sempre', 'una', 'mille', 'mia', 'questa', 'stato', 'quel', 'vieni', 'nel',
-    'tua', 'stasera', 'puoi', 'favore',
+    'voglio', 'sei', 'amici', 'bene', 'sempre', 'una', 'mille', 'questa', 'stato', 'quel', 'vieni', 'nel',
+    'tua', 'stasera', 'puoi', 'favore', 'sorella', 'imparare',
   ]),
 };
