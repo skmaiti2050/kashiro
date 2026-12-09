@@ -36,6 +36,11 @@ export function SavedReviewsSettings({ controller, settings }: Props) {
         {t.t('settings.keepPasted')}
       </label>
       <p className="hint">{t.t('settings.keepPastedHint')}</p>
+      <label>
+        <input type="checkbox" checked={settings.keepRecoveryCopy} onChange={(e) => void controller.setKeepRecoveryCopy(e.target.checked)} />
+        {t.t('settings.keepRecovery')}
+      </label>
+      <p className="hint">{t.t('settings.keepRecoveryHint')}</p>
       <label className="field">
         <span>{t.t('settings.retention')}</span>
         <select value={days} onChange={(e) => void controller.reviews.setRetention(Number(e.target.value))}>

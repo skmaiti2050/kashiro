@@ -10,6 +10,7 @@ import { DictionaryPanel } from './DictionaryPanel';
 import { DocumentView, type DocumentFocus, type ParagraphRequest } from './DocumentView';
 import { GoogleDocsHelp } from './GoogleDocsHelp';
 import { LookupPanel } from './LookupPanel';
+import { RecoverDialog } from './RecoverDialog';
 import { ResumeDialog } from './ResumeDialog';
 import type { CaretLanguages } from './state/readAloud';
 import { ReviewPanel, type CardRequest, type CaretText, type PanelCommands } from './ReviewPanel';
@@ -270,7 +271,7 @@ function ShellView({ controller, state }: { controller: SessionController; state
     setSettingsTab(tab);
     setPanel('settings');
   };
-  const dialogOpen = panel !== 'none' || afterUnsaved !== null || saveClick !== null || state.resumeOffer !== null || lookupState !== null;
+  const dialogOpen = panel !== 'none' || afterUnsaved !== null || saveClick !== null || state.resumeOffer !== null || state.recoveryOffer !== null || lookupState !== null;
   // The welcome tour, once, when the first document's check is done and nothing else is open (F23 item 7).
   useEffect(() => {
     if (!state.session || dialogOpen || tourSeen()) return;
@@ -462,6 +463,14 @@ function ShellView({ controller, state }: { controller: SessionController; state
         </Suspense>
       )}
       {lookupState && <LookupPanel lookup={lookupState} onClose={() => lookup.close()} />}
+      {state.recoveryOffer && (
+        <RecoverDialog
+          rows={state.recoveryOffer.copies}
+          onRecover={(key) => unlessUnsaved(() => void controller.recoverCopy(key))}
+          onDiscard={(key) => void controller.discardCopy(key)}
+          onLater={() => controller.laterRecovery()}
+        />
+      )}
       {state.resumeOffer && (
         <ResumeDialog
           offer={state.resumeOffer}
