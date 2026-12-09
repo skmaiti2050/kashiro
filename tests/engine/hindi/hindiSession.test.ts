@@ -55,6 +55,24 @@ describe('a Hindi document in a session', () => {
   });
 });
 
+describe('a pipe typed as a danda in a session', () => {
+  it('leaves a Markdown table row alone', async () => {
+    const s = await CheckSession.start([{ id: 0, text: '| नाम | शहर |' }], { ...opts, language: 'markdown' }, { linter, scriptEngines: createScriptEngines() });
+    expect(s.candidates().filter((c) => c.replacements.includes('।'))).toEqual([]);
+  });
+
+  it('puts the fix on a card, unticked, and applying it gives a danda', async () => {
+    const s = await start(['वह घर गया |']);
+    const [c] = s.candidates();
+    expect(c.replacements).toEqual(['।']);
+    const card = s.decisions().top.concat(s.decisions().more).find((d) => d.candidateIds.includes(c.id))!;
+    expect(card).toBeDefined();
+    expect(card.kind === 'batch' && !(card.startUnticked ?? []).includes(c.id)).toBe(false);
+    acceptAllRules(s);
+    expect(s.outputText(0)).toBe('वह घर गया।');
+  });
+});
+
 describe('a fenced code block in a Hindi paragraph', () => {
   it('is locked: no double-space or danda fix inside it', async () => {
     const code = '```\nprint("a")  # वह घर गया ।\n```';

@@ -67,3 +67,37 @@ describe('findDandaSlips', () => {
     expect(findDandaSlips(para('है।वह'), undefined)).toHaveLength(1);
   });
 });
+
+describe('a pipe typed as a danda', () => {
+  const offered = (text: string) => findDandaSlips(para(text), undefined);
+
+  it.each([
+    ['वह घर गया |', ' |', ['।']],
+    ['वह घर गया|', '|', ['।']],
+    ['वह गया | फिर आया।', ' |', ['।']],
+    ['वह गया|फिर आया।', '|', ['। ']],
+    ['क्या आप आएँगे? हाँ | नहीं', ' |', ['।']],
+    ['पहली पंक्ति |\nदूसरी पंक्ति', ' |', ['।']],
+  ])('offers %j', (text, original, replacements) => {
+    const found = offered(text);
+    expect(found).toHaveLength(1);
+    expect(found[0].original).toBe(original);
+    expect(found[0].replacements).toEqual(replacements);
+    expect(found[0].kind).toBe('Punctuation');
+    expect(found[0].message).toBe('Use । for a sentence end, not |.');
+  });
+
+  // Each of these is excluded by the rule itself: no lock is passed.
+  it.each(['घर | समाचार | खेल', 'ls | grep', '१२ | ३४', '| शुरू यहाँ'])('does not offer %j', (text) => {
+    expect(offered(text)).toEqual([]);
+  });
+
+  it('skips a pipe inside a locked span', () => {
+    expect(offered('वह घर गया |')).toHaveLength(1);
+    expect(findDandaSlips(para('वह घर गया |'), [{ start: 9, end: 11 }])).toEqual([]);
+  });
+
+  it('does not offer a pipe before a danda (the rule: no letter after it), so nothing doubles', () => {
+    expect(offered('है | ।')).toEqual([]);
+  });
+});
