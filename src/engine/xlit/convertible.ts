@@ -1,6 +1,7 @@
 import type { CheckSession } from '../session';
 import type { Span } from '../types';
 import { findForeignSentences, findRomanisedSentences, findSentencesWithWordFlag } from '../otherLanguage';
+import { isOtherLatinSentence } from '../otherLatin';
 import { isRomanisedIndic } from '../romanised/classifier';
 import { dictionaryMatcher } from '../dictionaryWords';
 import { zipfOf } from '../suggestions/frequency';
@@ -61,6 +62,8 @@ export function convertibleSentences(session: CheckSession): ConversionSentence[
   // Paragraph context: Hinglish sentences nearly always carry an English-unknown word, while an English sentence
   // beside them usually doesn't. So once a paragraph has a detected sentence, its other flagged sentences count too.
   const flagged = findSentencesWithWordFlag(candidates, paraText);
+  // The paragraph is chosen before French and Spanish sentences are dropped: a Hindi sentence beside a Spanish one
+  // still counts as a Hinglish paragraph.
   for (const paraId of new Set([...romanised.keys(), ...foreign.keys()])) {
     const spans = uniqueSpans([...(romanised.get(paraId) ?? []), ...(foreign.get(paraId) ?? []), ...(flagged.get(paraId) ?? [])]);
     const text = paraText.get(paraId) ?? '';
@@ -68,6 +71,7 @@ export function convertibleSentences(session: CheckSession): ConversionSentence[
     for (const span of spans) {
       if (edits.some((e) => e.paraId === paraId && overlaps(e.span, span))) continue;
       const sentence = text.slice(span.start, span.end);
+      if (isOtherLatinSentence(sentence)) continue;
       const words = wordsIn(sentence, span.start, locked, inDictionary);
       if (words.some((w) => w.convertible)) out.push({ paraId, span, text: sentence, words });
     }

@@ -4,7 +4,7 @@ import { buildDecisions } from '@/engine/decisions';
 import { CheckSession, type CheckOptions } from '@/engine/session';
 import { createLinter, type RulesLinter } from '@/engine/linter';
 import { isRomanisedIndic, loadRomanisedModel } from '@/engine/romanised/classifier';
-import { findForeignSentences } from '@/engine/otherLanguage';
+import { findForeignSentences, findOtherLanguageWords } from '@/engine/otherLanguage';
 
 beforeAll(() => loadRomanisedModel());
 
@@ -319,5 +319,21 @@ describe('romanised words are never auto-fixed (Harper)', () => {
     const s = await CheckSession.start([{ id: 0, text: t }], opts, { linter });
     expect(autoFixedIn(s).filter((fix) => fix.startsWith('te '))).toEqual([]);
     expect(s.tier(s.candidates().find((c) => c.original === 'te')!.id)).toBe('review');
+  });
+});
+
+describe('findOtherLanguageWords keeps French and Spanish sentences off the card (#40)', () => {
+  const run = (text: string, word: string) => {
+    const flags = flagsOf(text, word);
+    const whole = new Map([[0, [{ start: 0, end: text.length }]]]);
+    return findOtherLanguageWords(flags, new Set(), new Set(), whole, new Map([[0, text]]));
+  };
+
+  it('a French sentence adds none of its words, even ones the classifier takes for romanised', () => {
+    expect([...run('Nous sommes très contents avec nos amis.', 'sommes')]).toEqual([]);
+  });
+
+  it('a romanised Punjabi sentence still returns its words', () => {
+    expect([...run('dhaba te ate makki di roti', 'makki')]).toEqual(['makki']);
   });
 });

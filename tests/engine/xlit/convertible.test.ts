@@ -83,4 +83,28 @@ describe('convertibleSentences', () => {
   it('English-only text gives nothing', async () => {
     expect(convertibleSentences(await start('We met at the station.'))).toEqual([]);
   });
+
+  describe('other Latin-script sentences stay out (#40)', () => {
+    const hindi = 'kal hum bazaar gaye the.';
+    it.each([
+      ['Spanish', 'Estoy muy contento hoy con mis amigos.'],
+      ['French', 'Nous sommes très contents avec nos amis.'],
+      ['German', 'Ich bin heute sehr froh mit meinen Freunden.'],
+    ])('%s sentence is not offered beside a romanised Hindi one', async (_name, other) => {
+      const s = convertibleSentences(await start(`${hindi} ${other}`));
+      expect(s.map((x) => x.text.trim())).toEqual([hindi]);
+    });
+
+    it('a document with only a Spanish sentence offers nothing', async () => {
+      expect(convertibleSentences(await start('Estoy muy contento hoy con mis amigos.'))).toEqual([]);
+    });
+
+    it('the guard is unchanged: no candidate in the Spanish sentence is tier safe', async () => {
+      const text = 'Estoy muy contento hoy con mis amigos.';
+      const session = await start(text);
+      const spelling = session.candidates().filter((c) => c.kind === 'Spelling' || c.kind === 'Typo');
+      expect(spelling.length).toBeGreaterThan(0);
+      expect(spelling.some((c) => session.tier(c.id) === 'safe')).toBe(false);
+    });
+  });
 });

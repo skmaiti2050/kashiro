@@ -2,6 +2,7 @@ import type { Candidate, Span } from './types';
 import { isRomanisedIndic, loadRomanisedModel } from './romanised/classifier';
 import { nearbyWords } from './suggestions/frequency';
 import { sentenceSpans } from './sentences';
+import { isOtherLatinSentence } from './otherLatin';
 import { WORD_REWRITE_KINDS } from './wordFlags';
 
 /** A word written all in lowercase a-z: "chalo" (not "Chalo", "chalo's" or "चलो"). */
@@ -88,22 +89,33 @@ function sentencesWhere(
  * Indian languages), lowercased. Only a word the document writes in lowercase somewhere counts: a capitalised
  * word alone is more likely a name ("Venkatraman"). Words in `typoWords` (the user said they are typos) and
  * `exclude` (already on the terms card) are left out. `foreignSentences` (findForeignSentences) lets a word
- * common in English ("ki", "mom") count there.
+ * common in English ("ki", "mom") count there. With `paraText`, a flag inside a French, Spanish or similar
+ * sentence (isOtherLatinSentence) is skipped.
  */
 export function findOtherLanguageWords(
   flags: Candidate[],
   typoWords: ReadonlySet<string>,
   exclude: ReadonlySet<string>,
   foreignSentences: ReadonlyMap<number, Span[]> = new Map(),
+  paraText: ReadonlyMap<number, string> = new Map(),
 ): Set<string> {
   const words = new Set<string>();
   for (const c of flags) {
     if (!isLowercaseWordFlag(c)) continue;
     if (typoWords.has(c.original) || exclude.has(c.original)) continue;
+    if (inOtherLatinSentence(c, paraText)) continue;
     const inForeignSentence = (foreignSentences.get(c.paraId) ?? []).some((s) => s.start <= c.span.start && c.span.end <= s.end);
     if (isRomanisedIndic(c.original, inForeignSentence)) words.add(c.original);
   }
   return words;
+}
+
+/** True when the flag sits in a sentence that reads as French, Spanish or the like (#40). */
+function inOtherLatinSentence(flag: Candidate, paraText: ReadonlyMap<number, string>): boolean {
+  const text = paraText.get(flag.paraId);
+  if (text === undefined) return false;
+  const sentence = sentenceSpans(text).find((s) => s.start <= flag.span.start && flag.span.end <= s.end);
+  return sentence !== undefined && isOtherLatinSentence(text.slice(sentence.start, sentence.end));
 }
 
 /** The most common everyday English word one edit from `word` ("jion" → "join"), if there is one. */

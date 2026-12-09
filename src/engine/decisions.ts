@@ -262,7 +262,7 @@ export function buildDecisions(
   const inConvertingSentence = (c: Candidate) =>
     convertingSentences?.get(c.paraId)?.some((s) => c.span.start >= s.start && c.span.end <= s.end) ?? false;
   const otherLanguage = modules.otherLanguageCard
-    ? findOtherLanguageWords(reviewFlags.filter((c) => englishParagraph(c.paraId) && !inConvertingSentence(c)), typoWords, new Set(terms.keys()), foreignSentences)
+    ? findOtherLanguageWords(reviewFlags.filter((c) => englishParagraph(c.paraId) && !inConvertingSentence(c)), typoWords, new Set(terms.keys()), foreignSentences, paraText)
     : new Set<string>();
   const isOtherLanguageFlag = (c: Candidate) => WORD_REWRITE_KINDS.has(c.kind) && otherLanguage.has(c.original.toLowerCase());
   const safe: string[] = [];
