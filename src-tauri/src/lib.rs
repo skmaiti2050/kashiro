@@ -11,6 +11,7 @@ mod links;
 mod llm;
 mod locale;
 mod migrate;
+mod recovery;
 mod sessions;
 
 // For tests/llm_start.rs, which calls the command on a mock app.
@@ -215,6 +216,11 @@ pub fn run() {
             sessions::session_list,
             sessions::session_delete,
             sessions::session_prune,
+            recovery::recovery_save,
+            recovery::recovery_load,
+            recovery::recovery_list,
+            recovery::recovery_delete,
+            recovery::recovery_prune,
             llm::sha256_file,
             llm::llm_start,
             llm::llm_stop,

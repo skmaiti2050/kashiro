@@ -44,7 +44,7 @@ fn is_session_key(key: &str) -> bool {
 
 fn session_file(dir: &Path, key: &str) -> io::Result<PathBuf> {
     if !is_session_key(key) {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("\"{key}\" is not a saved review's key")));
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("\"{key}\" is not a valid file key")));
     }
     Ok(dir.join(format!("{key}{EXTENSION}")))
 }
@@ -55,18 +55,18 @@ fn key_of(name: &str) -> Option<&str> {
 }
 
 /// Writes the review through a temporary file renamed over the old one, so a crash never leaves half a file.
-pub fn save_at(dir: &Path, key: &str, json: &str) -> io::Result<()> {
+pub(crate) fn save_at(dir: &Path, key: &str, json: &str) -> io::Result<()> {
     let file = session_file(dir, key)?;
     if json.len() > MAX_SESSION_BYTES {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "the saved review is too large"));
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "the file is too large"));
     }
     fs::create_dir_all(dir)?;
     replace_via_temp(&file, json.as_bytes(), |from, to| fs::rename(from, to))?;
-    keep_newest(dir, MAX_SESSIONS).map_err(|e| io::Error::other(format!("the review was saved, but older reviews could not be removed: {e}")))
+    keep_newest(dir, MAX_SESSIONS).map_err(|e| io::Error::other(format!("the file was saved, but older files could not be removed: {e}")))
 }
 
 /// The saved review, or None when there is none under `key`.
-pub fn load_at(dir: &Path, key: &str) -> io::Result<Option<String>> {
+pub(crate) fn load_at(dir: &Path, key: &str) -> io::Result<Option<String>> {
     match fs::read_to_string(session_file(dir, key)?) {
         Ok(json) => Ok(Some(json)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
@@ -76,7 +76,7 @@ pub fn load_at(dir: &Path, key: &str) -> io::Result<Option<String>> {
 
 /// Every saved review in the folder (none when it doesn't exist yet), in no particular order. A review that
 /// can't be read doesn't hide the others: it is reported as "<file>: <cause>" in `problems`.
-pub fn list_at(dir: &Path) -> io::Result<SessionList> {
+pub(crate) fn list_at(dir: &Path) -> io::Result<SessionList> {
     let mut list = SessionList { sessions: Vec::new(), problems: Vec::new() };
     for (name, path) in our_files(dir, &mut list.problems)? {
         let Some(key) = key_of(&name) else { continue };
@@ -112,7 +112,7 @@ fn our_files(dir: &Path, problems: &mut Vec<String>) -> io::Result<Vec<(String, 
 }
 
 /// Deletes one saved review; deleting one that isn't there is not an error.
-pub fn delete_at(dir: &Path, key: &str) -> io::Result<()> {
+pub(crate) fn delete_at(dir: &Path, key: &str) -> io::Result<()> {
     match fs::remove_file(session_file(dir, key)?) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
@@ -121,7 +121,7 @@ pub fn delete_at(dir: &Path, key: &str) -> io::Result<()> {
 
 /// Deletes the saved reviews (and leftover temp files) last written more than `keep_days` before `now`;
 /// 0 deletes them all. Only this folder's own files are touched.
-pub fn prune_at(dir: &Path, keep_days: u32, now: SystemTime) -> io::Result<()> {
+pub(crate) fn prune_at(dir: &Path, keep_days: u32, now: SystemTime) -> io::Result<()> {
     prune_using(dir, keep_days, now, |path| fs::remove_file(path))
 }
 
@@ -194,7 +194,15 @@ async fn in_sessions_dir<T: Send + 'static>(
     what: &'static str,
     work: impl FnOnce(&Path) -> io::Result<T> + Send + 'static,
 ) -> Result<T, String> {
-    let dir = sessions_dir(&app)?;
+    in_dir(sessions_dir(&app)?, what, work).await
+}
+
+/// Runs `work` on `dir` off the main thread (shared with the recovery commands).
+pub(crate) async fn in_dir<T: Send + 'static>(
+    dir: PathBuf,
+    what: &'static str,
+    work: impl FnOnce(&Path) -> io::Result<T> + Send + 'static,
+) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(move || work(&dir))
         .await
         .map_err(|e| format!("could not {what}: {e}"))?
