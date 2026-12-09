@@ -1,13 +1,14 @@
 /**
  * The web build's storage: one IndexedDB database `kashiro` with the stores `settings` (the settings under the key
- * 'settings') and `sessions` (each saved review as { json, savedAt } under its key). Where the browser keeps nothing
+ * 'settings'), `sessions` (each saved review as { json, savedAt } under its key) and
+ * `recovery` (the same, for AutoRecover copies). Where the browser keeps nothing
  * (no IndexedDB, or it won't open, as in some private windows), everything lives in memory until the tab closes and
  * storageIsPersistent() says so (web plan, Review focus 1).
  */
 
 const DATABASE = 'kashiro';
-const VERSION = 1;
-const STORES = ['settings', 'sessions'] as const;
+const VERSION = 2; // 2 added 'recovery'; the upgrade only creates missing stores, so settings and sessions survive
+const STORES = ['settings', 'sessions', 'recovery'] as const;
 export type StoreName = (typeof STORES)[number];
 
 /** The few operations settings.ts and sessions.ts need, over IndexedDB or the memory fallback. */

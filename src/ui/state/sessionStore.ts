@@ -105,7 +105,7 @@ function readReview(json: string): SavedReview | null {
   return fieldsOk && snapshot ? ({ ...value, snapshot } as unknown as SavedReview) : null;
 }
 
-function readSnapshot(snap: Record<string, unknown>): SessionSnapshot | null {
+export function readSnapshot(snap: Record<string, unknown>): SessionSnapshot | null {
   const { version, preset, depth, variantOverride, paragraphs, decisions, documentIgnoredRules } = snap;
   if (version !== SNAPSHOT_VERSION || typeof preset !== 'string' || !Object.hasOwn(PRESETS, preset)) return null;
   if (typeof depth !== 'string' || !Object.hasOwn(DEPTHS, depth)) return null;
