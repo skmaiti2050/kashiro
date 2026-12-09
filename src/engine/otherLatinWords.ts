@@ -1,7 +1,7 @@
 /** Words that mark a sentence as French, Spanish, German, Portuguese or Italian: "est", "muy", "ich", "não", "molto". */
 // Provisional pending native review.
 // Left out on purpose: words also common in romanised Indian languages (se, me, de, la, na, no, to, main, che, tu,
-// pas, des, ami) or in English (a, in, is, for, per, non, come, was, die, also, para, yo).
+// pas, des, ami, je, mon, bin, uma, con, hoy) or in English (a, in, is, for, per, non, come, was, die, also, para, yo).
 export const OTHER_LATIN_MARKERS: Readonly<
   Record<'french' | 'spanish' | 'german' | 'portuguese' | 'italian', ReadonlySet<string>>
 > = {
@@ -10,12 +10,12 @@ export const OTHER_LATIN_MARKERS: Readonly<
     'elle', 'ils', 'être', 'bonjour', 'merci', 'aussi', 'cette',
   ]),
   spanish: new Set([
-    'estoy', 'muy', 'los', 'las', 'una', 'por', 'pero', 'está', 'como', 'hoy', 'ellos', 'tengo', 'quiero',
-    'gracias', 'también', 'mucho', 'nosotros', 'esta', 'bueno', 'hola',
+    'estoy', 'muy', 'los', 'las', 'una', 'por', 'pero', 'está', 'como', 'ellos', 'tengo', 'quiero',
+    'gracias', 'también', 'mucho', 'nosotros', 'esta', 'bueno', 'hola', 'mis', 'cuando', 'hace', 'el',
   ]),
   german: new Set([
     'ich', 'und', 'nicht', 'sehr', 'ist', 'heute', 'ein', 'eine', 'mit', 'auch', 'wir', 'sind',
-    'aber', 'habe', 'danke', 'ihr', 'noch', 'schon',
+    'aber', 'habe', 'danke', 'ihr', 'noch', 'schon', 'bitte', 'gehen',
   ]),
   portuguese: new Set([
     'eu', 'estou', 'muito', 'hoje', 'você', 'não', 'com', 'mas', 'também', 'são', 'obrigado', 'nós',
@@ -23,6 +23,7 @@ export const OTHER_LATIN_MARKERS: Readonly<
   ]),
   italian: new Set([
     'oggi', 'sono', 'molto', 'gli', 'anche', 'questo', 'perché', 'della', 'ciao', 'grazie', 'siamo',
-    'voglio', 'sei', 'amici', 'bene', 'sempre', 'una',
+    'voglio', 'sei', 'amici', 'bene', 'sempre', 'una', 'mille', 'mia', 'questa', 'stato', 'quel', 'vieni', 'nel',
+    'tua', 'stasera', 'puoi', 'favore',
   ]),
 };
