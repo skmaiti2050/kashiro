@@ -110,7 +110,19 @@ function openDatabase(): Promise<IDBDatabase> {
     request.onupgradeneeded = () => {
       for (const name of STORES) if (!request.result.objectStoreNames.contains(name)) request.result.createObjectStore(name);
     };
-    request.onsuccess = () => resolve(request.result);
+    let blocked = false;
+    // An older tab holds the database open, so the upgrade waits for it: go on in memory rather than hang.
+    request.onblocked = () => {
+      blocked = true;
+      reject(new Error('Another Kashiro tab is using older storage. Close other Kashiro tabs and reload this page.'));
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      if (blocked) return db.close(); // this tab already went on in memory
+      // A newer tab is upgrading: let go, or its upgrade waits for this tab instead.
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
     request.onerror = () => reject(request.error);
   });
 }

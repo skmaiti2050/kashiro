@@ -235,6 +235,8 @@ export class SessionController {
   private readonly recoverHost: recoveryActions.RecoverHost;
   /** The open document's recovery key: its fileKey, or a new uuid for pasted text and the sample. */
   private recoveryKey: string | null = null;
+  /** The open file's fileKey; null for pasted text, the sample, or nothing open. */
+  private openFileKey: string | null = null;
 
   private readonly scriptEngines: ReadonlyMap<string, LanguageEngine>;
 
@@ -273,7 +275,7 @@ export class SessionController {
       set: (patch) => this.set(patch),
       recovery: this.recovery,
       loaded: () => this.loaded,
-      recoveryKey: () => this.recoveryKey,
+      openFileKey: () => this.openFileKey,
       adapterFor: this.adapterFor,
       files: deps.files,
       load: (name, path, adapter, bytes, isFile, recovered) => this.load(name, path, adapter, bytes, isFile, recovered),
@@ -285,10 +287,7 @@ export class SessionController {
       showSession: (session) => this.showSession(session),
       announce: (message) => this.set({ announcement: { message, seq: ++this.announcements } }),
       markChanged: () => this.markChanged(),
-      newRecoveryKey: () => {
-        this.recoveryKey = crypto.randomUUID();
-        this.recovery.opened(this.recoveryKey);
-      },
+      newRecoveryKey: () => this.newRecoveryKey(),
       hasUnsavedWork: () => this.hasUnsavedWork(),
     };
     this.recoveryOffers = new recoveryActions.RecoveryOffers(this.recoverHost);
@@ -460,6 +459,7 @@ export class SessionController {
     this.savedChanges = this.changes;
     await this.clearRecovery();
     const key = path === null ? null : await fileKey(bytes, path);
+    this.openFileKey = key;
     // A paste always gets a key of its own, whatever "Keep pasted text" says (spec: Key).
     this.recoveryKey = key ?? crypto.randomUUID();
     this.recovery.opened(this.recoveryKey);
@@ -486,6 +486,8 @@ export class SessionController {
       return true;
     }
     const copy = key === null ? null : await this.findCopy(key, path!);
+    // The offered copy keeps its key until recovered or discarded: closing or typing must not delete or overwrite it.
+    if (copy && copy.key === this.recoveryKey) this.newRecoveryKey();
     // The file's recovery copy wins over its saved review; discarding the copy offers the review.
     if (copy) this.recoveryOffers.offerForFile(copy, () => this.reviews.opened(document, key));
     else await this.reviews.opened(document, key);
@@ -897,6 +899,7 @@ export class SessionController {
     ++this.checks; // a check still running would show its result after the close
     await this.reviews.leave();
     this.loaded = null;
+    this.openFileKey = null;
     this.typingRefused = null;
     this.savedChanges = this.changes;
     await this.clearRecovery();
@@ -963,6 +966,12 @@ export class SessionController {
     } catch (e) {
       this.set({ error: recoveryActions.deleteError(e) });
     }
+  }
+
+  /** Later copies of the open document go under a fresh key. */
+  private newRecoveryKey(): void {
+    this.recoveryKey = crypto.randomUUID();
+    this.recovery.opened(this.recoveryKey);
   }
 
   private async clearRecovery(): Promise<void> {

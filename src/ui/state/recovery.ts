@@ -1,6 +1,6 @@
 import { msg, type Message } from '../i18n/message';
 import { explain } from './errors';
-import type { KeyedCopy, RecoveryCopy, RecoveryStore } from './recoveryStore';
+import type { CopyList, KeyedCopy, RecoveryCopy, RecoveryStore } from './recoveryStore';
 
 /** What AutoRecover needs from the controller. */
 export interface RecoveryHost {
@@ -74,8 +74,8 @@ export class Recovery {
   }
 
   /** At launch: prunes, then returns the copies to offer. */
-  async pending(): Promise<KeyedCopy[]> {
-    if (!this.store) return [];
+  async pending(): Promise<CopyList> {
+    if (!this.store) return { copies: [], problems: [] };
     await this.store.prune(RECOVERY_KEEP_DAYS);
     return this.store.list();
   }
@@ -85,7 +85,7 @@ export class Recovery {
     if (!this.store) return null;
     const copy = await this.store.load(key);
     if (copy) return { key, copy };
-    return (await this.store.list()).find((kept) => kept.copy.path === path) ?? null;
+    return (await this.store.list()).copies.find((kept) => kept.copy.path === path) ?? null;
   }
 
   async discard(key: string): Promise<void> {

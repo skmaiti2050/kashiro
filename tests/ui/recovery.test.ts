@@ -60,7 +60,7 @@ describe('Recovery', () => {
   it('writes at least every 30 s while changes keep coming', async () => {
     const { recovery, saves } = setup();
     recovery.opened(KEY_A);
-    for (let t = 0; t < 31_000; t += 500) {
+    for (let t = 0; t < 30_000; t += 500) {
       recovery.changed();
       await vi.advanceTimersByTimeAsync(500);
     }
@@ -155,7 +155,7 @@ describe('Recovery', () => {
     const { recovery, store } = setup();
     const order: string[] = [];
     vi.spyOn(store, 'prune').mockImplementation(async (days) => void order.push(`prune ${days}`));
-    vi.spyOn(store, 'list').mockImplementation(async () => (order.push('list'), []));
+    vi.spyOn(store, 'list').mockImplementation(async () => (order.push('list'), { copies: [], problems: [] }));
     await recovery.pending();
     expect(order).toEqual([`prune ${RECOVERY_KEEP_DAYS}`, 'list']);
     expect(RECOVERY_KEEP_DAYS).toBe(30);

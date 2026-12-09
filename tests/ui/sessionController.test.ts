@@ -1775,6 +1775,24 @@ describe('SessionController: AutoRecover', () => {
     expect(disk.stored.has(key)).toBe(true);
   });
 
+  it('docx that cannot be read for another reason shows the error, not fileMissing', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const disk = memorySessionFiles();
+    const first = run(disk).controller;
+    await first.openFile({ name: 'essay.docx', path: '/docs/essay.docx', bytes: await buildDocx(DOCX_BODY) });
+    first.accept(first.getState().session!.decisions().top[0].id);
+    await letCopyWrite(disk);
+
+    const denied: Files = { open: async () => Promise.reject(new Error('access denied')), save: async () => null };
+    const second = run(disk, { files: denied }).controller;
+    await second.offerRecovery();
+    const key = second.getState().recoveryOffer!.copies[0].key;
+    await second.recoverCopy(key);
+    expect(english(second.getState().error)).toContain('access denied');
+    expect(second.getState().recoveryOffer!.copies[0].problem).toBeNull();
+    expect(disk.stored.has(key)).toBe(true);
+  });
+
   it('a recovered .docx is the file at its path with the review replayed', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const disk = memorySessionFiles();
@@ -1895,10 +1913,108 @@ describe('SessionController: AutoRecover', () => {
     await second.recoverCopy(key);
     expect(second.getState().error?.key).toBe('error.explain');
     expect(second.getState().session).not.toBeNull();
-    expect(second.hasUnsavedWork()).toBe(false); // nothing new to write over the copy
-    await vi.advanceTimersByTimeAsync(31_000);
-    for (let i = 0; i < 50; i++) await new Promise((resolve) => setImmediate(resolve)); // a write's SHA-256 runs off the timers
+    // The recovered text is on no disk: it counts as unsaved, and its own copy goes under a new key.
+    expect(second.hasUnsavedWork()).toBe(true);
+    await letCopyWrite(disk, 2);
     expect(disk.stored.get(key)!.json).toBe(before.json);
+  });
+
+  /** A linter whose full passes fail after the first `okPasses`. */
+  function linterFailingAfter(okPasses: number): RulesLinter {
+    let passes = 0;
+    return {
+      ...shared,
+      variant: shared.variant,
+      lintParagraphs: async (paras, language) => {
+        if (++passes > okPasses) throw new Error('no checker');
+        return shared.lintParagraphs(paras, language);
+      },
+    };
+  }
+
+  /** A first run leaves a copy of NOTE with its fixes accepted; returns the copy's key and stored file. */
+  async function crashWithCopy(disk: ReturnType<typeof memorySessionFiles>) {
+    const first = run(disk).controller;
+    await first.openFile(NOTE);
+    acceptTeh(first);
+    await letCopyWrite(disk);
+    const [[key, before]] = [...disk.stored];
+    return { key, json: before.json };
+  }
+
+  it('copies that could not be read are said at launch; the readable ones are still offered', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const disk = memorySessionFiles();
+    await crashWithCopy(disk);
+    const listed = await disk.files.list();
+    const partly = { ...disk.files, list: async () => ({ ...listed, problems: ['abc.json: access denied'] }) };
+    const second = run(disk, { recovery: partly }).controller;
+    await second.offerRecovery();
+    expect(english(second.getState().notice)).toContain('abc.json: access denied');
+    expect(second.getState().recoveryOffer!.copies).toHaveLength(1);
+  });
+
+  it('reopen, Later, then close: the offered copy is kept', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const disk = memorySessionFiles();
+    const { key, json } = await crashWithCopy(disk);
+
+    const second = run(disk).controller;
+    await second.openFile(NOTE);
+    expect(second.getState().recoveryOffer!.copies[0].key).toBe(key);
+    second.laterRecovery();
+    await second.close();
+    expect(disk.stored.get(key)?.json).toBe(json);
+
+    const third = run(disk).controller;
+    await third.offerRecovery();
+    expect(third.getState().recoveryOffer!.copies.map((c) => c.key)).toEqual([key]);
+  });
+
+  it('reopen, Later, then typing: the offered copy is not overwritten', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const disk = memorySessionFiles();
+    const { key, json } = await crashWithCopy(disk);
+
+    const second = run(disk).controller;
+    await second.openFile(NOTE);
+    second.laterRecovery();
+    second.editText(TEH + 'x');
+    await vi.advanceTimersByTimeAsync(300);
+    await second.settled();
+    await letCopyWrite(disk, 2);
+    expect(disk.stored.get(key)!.json).toBe(json);
+  });
+
+  it('reopen, then Recover whose restore fails: the copy is kept', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const disk = memorySessionFiles();
+    const { key, json } = await crashWithCopy(disk);
+
+    // The reopen's check works; the recovered document's checks fail.
+    const second = run(disk, { createLinter: async () => linterFailingAfter(1) }).controller;
+    await second.openFile(NOTE);
+    // What App does on Recover: close the open document first.
+    await second.close();
+    await second.recoverCopy(key);
+    expect(second.getState().error).not.toBeNull();
+    expect(disk.stored.get(key)?.json).toBe(json);
+  });
+
+  it('a reopened .docx with a copy still recovers in place', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const disk = memorySessionFiles();
+    const docx: OpenedFile = { name: 'essay.docx', path: '/docs/essay.docx', bytes: await buildDocx(DOCX_BODY) };
+    const first = run(disk).controller;
+    await first.openFile(docx);
+    first.accept(first.getState().session!.decisions().top[0].id);
+    await letCopyWrite(disk);
+
+    const second = run(disk).controller;
+    await second.openFile(docx);
+    await second.recoverCopy(second.getState().recoveryOffer!.copies[0].key);
+    expect(second.getState().recoveryOffer).toBeNull();
+    expect(second.getState().session!.acceptedEdits()).toHaveLength(1);
   });
 
   it('decisions after Recover are saved to the document\'s saved review, without a resume offer', async () => {

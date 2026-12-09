@@ -68,7 +68,13 @@ describe('RecoveryStore', () => {
     await store.save(KEY_A, copy({ updated: '2026-10-01T10:00:00.000Z' }));
     await store.save(KEY_B, copy({ updated: '2026-10-02T10:00:00.000Z' }));
     await files.save(KEY_C, '{not json');
-    expect((await store.list()).map((k) => k.key)).toEqual([KEY_B, KEY_A]);
+    expect((await store.list()).copies.map((k) => k.key)).toEqual([KEY_B, KEY_A]);
+  });
+
+  it('list returns the problems the platform reported', async () => {
+    const { files } = memorySessionFiles();
+    const store = new RecoveryStore({ ...files, list: async () => ({ sessions: [], problems: ['abc.json: access denied'] }) });
+    expect(await store.list()).toEqual({ copies: [], problems: ['abc.json: access denied'] });
   });
 
   it('delete removes one copy; deleteAll empties the store', async () => {
@@ -76,9 +82,9 @@ describe('RecoveryStore', () => {
     await store.save(KEY_A, copy());
     await store.save(KEY_B, copy());
     await store.delete(KEY_A);
-    expect((await store.list()).map((k) => k.key)).toEqual([KEY_B]);
+    expect((await store.list()).copies.map((k) => k.key)).toEqual([KEY_B]);
     await store.deleteAll();
-    expect(await store.list()).toEqual([]);
+    expect(await store.list()).toEqual({ copies: [], problems: [] });
   });
 
   it('prune drops copies older than keepDays', async () => {
@@ -88,6 +94,6 @@ describe('RecoveryStore', () => {
     now = new Date('2026-10-20T00:00:00Z');
     await store.save(KEY_B, copy());
     await store.prune(7);
-    expect((await store.list()).map((k) => k.key)).toEqual([KEY_B]);
+    expect((await store.list()).copies.map((k) => k.key)).toEqual([KEY_B]);
   });
 });

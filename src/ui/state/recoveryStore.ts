@@ -22,6 +22,12 @@ export interface RecoveryCopy {
   version: 1;
 }
 
+/** The copies that could be read, and why the folder or a file could not (the platform's words). */
+export interface CopyList {
+  copies: KeyedCopy[];
+  problems: string[];
+}
+
 /** A recovery copy and the key it is kept under. */
 export interface KeyedCopy {
   key: string;
@@ -41,15 +47,16 @@ export class RecoveryStore {
     return json === null ? null : readCopy(json);
   }
 
-  /** Newest first; unreadable files are skipped. */
-  async list(): Promise<KeyedCopy[]> {
-    const { sessions } = await this.files.list();
+  /** Newest first; damaged files are skipped, and files the platform could not read are listed in `problems`. */
+  async list(): Promise<CopyList> {
+    const { sessions, problems } = await this.files.list();
     const copies: KeyedCopy[] = [];
     for (const { key, json } of sessions) {
       const copy = readCopy(json);
       if (copy) copies.push({ key, copy });
     }
-    return copies.sort((a, b) => (a.copy.updated < b.copy.updated ? 1 : a.copy.updated > b.copy.updated ? -1 : 0));
+    copies.sort((a, b) => (a.copy.updated < b.copy.updated ? 1 : a.copy.updated > b.copy.updated ? -1 : 0));
+    return { copies, problems };
   }
 
   delete(key: string): Promise<void> {

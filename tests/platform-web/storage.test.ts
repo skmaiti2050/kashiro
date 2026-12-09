@@ -266,3 +266,43 @@ describe('without IndexedDB (a private window)', () => {
     expect(tab.storageIsPersistent()).toBe(false);
   });
 });
+
+describe('another tab on another storage version', () => {
+  /** An open that never succeeds: an older tab holds the database open, so the upgrade waits (onblocked). */
+  const blockedIndexedDB = {
+    open() {
+      const request = new FakeRequest<unknown>() as FakeRequest<unknown> & { onblocked: (() => void) | null };
+      request.onblocked = null;
+      queueMicrotask(() => request.onblocked?.());
+      return request;
+    },
+  };
+
+  it('an older tab blocking the upgrade: this tab goes on in memory instead of waiting', async () => {
+    vi.stubGlobal('indexedDB', blockedIndexedDB);
+    const tab = await openTab();
+    const settings = { ...(await tab.loadSettings()), preset: 'academic' as const };
+    await tab.saveSettings(settings);
+    expect(await tab.loadSettings()).toEqual(settings);
+    expect(tab.storageIsPersistent()).toBe(false);
+  });
+
+  it('a newer tab upgrading the database: this tab closes its connection so the upgrade is not blocked', async () => {
+    const db = { objectStoreNames: { contains: () => true }, onversionchange: null as (() => void) | null, close: vi.fn() };
+    vi.stubGlobal('indexedDB', {
+      open() {
+        const request = new FakeRequest<unknown>();
+        queueMicrotask(() => {
+          request.result = db;
+          request.onsuccess?.();
+        });
+        return request;
+      },
+    });
+    const tab = await openTab();
+    await tab.storage();
+    expect(db.onversionchange).toBeTypeOf('function');
+    db.onversionchange!();
+    expect(db.close).toHaveBeenCalledTimes(1);
+  });
+});

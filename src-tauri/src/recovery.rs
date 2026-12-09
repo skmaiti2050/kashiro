@@ -1,5 +1,6 @@
 //! AutoRecover (#12): the review being worked on is saved to `<app data>/recovery/<key>.json` so a crash
 //! loses nothing. Same file format, key rules, atomic write and cleanup as saved reviews, in their own folder.
+//! save_at also holds this folder to the saved reviews' cap (MAX_SESSIONS, 500 files): one more deletes the oldest copy.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;

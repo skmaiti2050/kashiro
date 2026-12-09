@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-recovery-prune"
+description = "Enables the recovery_prune command without any pre-configured scope."
+commands.allow = ["recovery_prune"]
+
+[[permission]]
+identifier = "deny-recovery-prune"
+description = "Denies the recovery_prune command without any pre-configured scope."
+commands.deny = ["recovery_prune"]

@@ -6,10 +6,10 @@ import type { FormatAdapter } from '@/formats/types';
 import { msg, type Message } from '../i18n/message';
 import { checkOptions } from './checkOptions';
 import type { DecisionTally } from './decisionTally';
-import { explain } from './errors';
+import { explain, openError } from './errors';
 import { PASTED_NAME, UTF8_BOM, type LoadedFile } from './openDocument';
 import type { Recovery } from './recovery';
-import type { KeyedCopy, RecoveryCopy } from './recoveryStore';
+import type { CopyList, KeyedCopy, RecoveryCopy } from './recoveryStore';
 import type { Files } from './saveFlow';
 import type { ControllerState } from './sessionController';
 import { fileKey, withReviewPreset } from './sessionPersistence';
@@ -42,8 +42,8 @@ export interface RecoverHost {
   recovery: Recovery;
   /** The open document's paragraphs and adapter; null with nothing open. */
   loaded(): LoadedFile | null;
-  /** The open document's recovery key (see Recovery.opened); null with nothing open. */
-  recoveryKey(): string | null;
+  /** The open file's fileKey; null for pasted text or nothing open. */
+  openFileKey(): string | null;
   adapterFor(fileName: string): FormatAdapter | null;
   files: Files;
   /** Opens `bytes` as the document; with `recovered`, its review replaces the fresh check. False when not opened. */
@@ -84,6 +84,10 @@ export async function currentCopy(host: RecoverHost): Promise<Omit<RecoveryCopy,
   };
 }
 
+/** A system's "no such file" error, e.g. "No such file or directory (os error 2)" or "The system cannot find the file specified". */
+const NOT_FOUND = /not found|no such file|cannot find/i;
+const causeText = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
+
 /** Opens a recovery copy's document. Text comes from the copy, never the disk; a .docx is read, never written. */
 async function openCopy(host: RecoverHost, kept: KeyedCopy): Promise<RecoverResult> {
   const { copy } = kept;
@@ -99,15 +103,17 @@ async function openCopy(host: RecoverHost, kept: KeyedCopy): Promise<RecoverResu
   // Offered on reopening it: the file is open already, so only its review is restored.
   const loaded = host.loaded();
   if (loaded && host.state().document?.path === copy.path) {
-    if (host.recoveryKey() !== kept.key) return msg('recovery.fileChanged');
+    if (host.openFileKey() !== kept.key) return msg('recovery.fileChanged');
     await restoreCopy(host, kept, loaded);
     return 'opened';
   }
   let file;
   try {
     file = await host.files.open(copy.path);
-  } catch {
-    return msg('recovery.fileMissing');
+  } catch (e) {
+    if (NOT_FOUND.test(causeText(e))) return msg('recovery.fileMissing');
+    host.set({ error: openError(copy.name, e) });
+    return 'notOpened';
   }
   if (!file) return 'notOpened';
   if (file.path === null || (await fileKey(file.bytes, file.path)) !== kept.key) return msg('recovery.fileChanged');
@@ -136,10 +142,12 @@ export async function restoreCopy(host: RecoverHost, { key, copy }: KeyedCopy, l
       host.announce(msg('resume.done', { restored, rechecked }));
     }
   } catch (e) {
-    // The copy is kept: its review may still be recovered at the next launch.
-    // Nothing is marked changed, and later copies go under a new key, so no decision-less copy replaces this one.
+    // The copy is kept: its review may still be recovered at the next launch. Later copies go under a new key,
+    // so no decision-less copy replaces this one.
     host.set({ error: explain(msg('error.resume'), e, msg('error.resumeNext')), checking: false });
     host.newRecoveryKey();
+    // Recovered text exists nowhere else on disk: it is unsaved work, so closing asks first. A .docx is its file.
+    if (copy.text !== null) host.markChanged();
     return;
   }
   try {
@@ -167,15 +175,17 @@ export class RecoveryOffers {
   /** At launch: prunes old copies and offers the rest, newest first. */
   async offerAtLaunch(): Promise<void> {
     if (!this.host.state().settings.keepRecoveryCopy) return;
-    let copies: KeyedCopy[];
+    let listed: CopyList;
     try {
-      copies = await this.host.recovery.pending();
+      listed = await this.host.recovery.pending();
     } catch (e) {
       this.host.set({ error: readError(e) });
       return;
     }
+    // Some copies could not be read: said, and the readable ones are still offered.
+    if (listed.problems.length > 0) this.host.set({ notice: readError(listed.problems.join('; ')) });
     this.afterDiscard = null;
-    this.show(copies);
+    this.show(listed.copies);
   }
 
   /** On reopening a file that has a copy: offers that one; Discard then runs `afterDiscard`. */
