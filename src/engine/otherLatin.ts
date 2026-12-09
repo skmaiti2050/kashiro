@@ -12,7 +12,8 @@ const ACCENTED_LATIN = /[À-ÖØ-öø-ÿ]/u;
  * or one marker word and an accented letter. Used to keep such sentences out of Hindi conversion offers.
  */
 export function isOtherLatinSentence(sentence: string): boolean {
-  const text = sentence.normalize('NFC').toLowerCase();
+  // Curly apostrophes are words' own in WORD, so match "c’est" as "c'est".
+  const text = sentence.normalize('NFC').toLowerCase().replaceAll('’', "'");
   const words = text.match(WORD) ?? [];
   if (words.length < MIN_WORDS) return false;
 

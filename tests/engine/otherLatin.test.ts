@@ -27,8 +27,16 @@ describe('isOtherLatinSentence', () => {
   });
 
   it('treats a decomposed é like the precomposed one', () => {
-    // one marker word (je) plus the accent decides, so the accent must survive as a letter
-    expect(isOtherLatinSentence('Je veux un caf\u00e9 ici')).toBe(true);
-    expect(isOtherLatinSentence('Je veux un caf\u0065\u0301 ici')).toBe(true);
+    // one marker word (nous) plus the accent decides, so the accent must survive as a letter
+    expect(isOtherLatinSentence('Nous voulons un caf\u00e9 ici')).toBe(true);
+    expect(isOtherLatinSentence('Nous voulons un caf\u0065\u0301 ici')).toBe(true);
+  });
+
+  it('matches a curly apostrophe like a straight one', () => {
+    expect(isOtherLatinSentence('C\u2019est la vie, mon ami, je suis tr\u00e8s content.')).toBe(true);
+  });
+
+  it('does not take romanised Bengali je and mon for French', () => {
+    expect(isOtherLatinSentence('ami jani je mon bhalo nei')).toBe(false);
   });
 });
