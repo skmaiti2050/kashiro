@@ -78,6 +78,8 @@ describe('a pipe typed as a danda', () => {
     ['वह गया|फिर आया।', '|', ['। ']],
     ['क्या आप आएँगे? हाँ | नहीं', ' |', ['।']],
     ['पहली पंक्ति |\nदूसरी पंक्ति', ' |', ['।']],
+    ['पहली पंक्ति |\r\nदूसरी पंक्ति', ' |', ['।']],
+    ['वह करं |', ' |', ['।']],
   ])('offers %j', (text, original, replacements) => {
     const found = offered(text);
     expect(found).toHaveLength(1);
@@ -93,8 +95,10 @@ describe('a pipe typed as a danda', () => {
   });
 
   it('skips a pipe inside a locked span', () => {
-    expect(offered('वह घर गया |')).toHaveLength(1);
-    expect(findDandaSlips(para('वह घर गया |'), [{ start: 9, end: 11 }])).toEqual([]);
+    const text = 'वह घर गया |';
+    const start = text.indexOf(' |');
+    expect(offered(text)).toHaveLength(1);
+    expect(findDandaSlips(para(text), [{ start, end: start + 2 }])).toEqual([]);
   });
 
   it('does not offer a pipe before a danda (the rule: no letter after it), so nothing doubles', () => {

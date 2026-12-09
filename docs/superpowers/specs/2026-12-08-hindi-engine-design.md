@@ -86,7 +86,7 @@ style; a clean Hindi document shows nothing; English documents behave exactly as
 
 - A Hindi dictionary, spell checking, morphology, grammar (agreement, gender), names for a caseless script.
 - A document-language setting; Marathi and Nepali keep using this engine (owner 2026-11-05) with the same rules.
-- The pipe used as a danda (`है |`): common, but `|` is also table and choice syntax. A later rule.
+- The pipe used as a danda (`है |`): common, but `|` is also table and choice syntax. Now handled: see `docs/superpowers/specs/2026-12-09-pipe-as-danda-design.md`.
 - Chandrabindu vs anusvara as its own rule beyond what `variantKey` already folds (see "Calls" below).
 - Translating engine messages (an i18n question for every engine).
 - Any change to English behaviour or to the trust policy.

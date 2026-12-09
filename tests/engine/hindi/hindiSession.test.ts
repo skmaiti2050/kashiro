@@ -61,13 +61,13 @@ describe('a pipe typed as a danda in a session', () => {
     expect(s.candidates().filter((c) => c.replacements.includes('।'))).toEqual([]);
   });
 
-  it('puts the fix on a card, unticked, and applying it gives a danda', async () => {
+  it('puts the fix on its own card, and applying it gives a danda', async () => {
     const s = await start(['वह घर गया |']);
     const [c] = s.candidates();
     expect(c.replacements).toEqual(['।']);
     const card = s.decisions().top.concat(s.decisions().more).find((d) => d.candidateIds.includes(c.id))!;
     expect(card).toBeDefined();
-    expect(card.kind === 'batch' && !(card.startUnticked ?? []).includes(c.id)).toBe(false);
+    expect(card.kind).toBe('single'); // its own card, not a pre-ticked batch
     acceptAllRules(s);
     expect(s.outputText(0)).toBe('वह घर गया।');
   });
