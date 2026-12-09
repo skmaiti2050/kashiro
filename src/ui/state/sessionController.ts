@@ -19,13 +19,13 @@ import { msg, type Message } from '../i18n/message';
 import { UnreadableFileError } from '@/formats/fileProblems';
 import { explain, openError, plainError } from './errors';
 import { checkOptions, currentDepth } from './checkOptions';
+import { DocumentChecker, type CheckResult } from './documentChecker';
 import { DecisionTally } from './decisionTally';
-import { matchParagraphs, sameParagraphs } from './documentText';
+import { sameParagraphs } from './documentText';
 import { PASTED_NAME, readDocument, readTypedText, type LoadedFile, type OpenDocument } from './openDocument';
 import { proofreadingLabels } from '../proofreadingLabels';
 import { progressOf } from './progress';
 import { RecentProblems } from './recentProblems';
-import { RecheckQueue } from './recheckQueue';
 import { SAMPLE_NAME, SAMPLE_TEXT } from './sample';
 import type { Files, OpenedFile } from './saveFlow';
 import * as saveActions from './saveActions';
@@ -41,7 +41,6 @@ import { Conversions } from './conversions';
 import { NO_AI, type AiState } from './aiState';
 import { modulesFor, type Settings } from './settings';
 import * as settingsActions from './settingsActions';
-import { yieldToBrowser } from './yieldToBrowser';
 import { appliedInBatch, appliedOffer, rejectedOffer, type UndoOffer } from './undoOffer';
 
 export type { Files, OpenedFile, SavedFile } from './saveFlow';
@@ -86,13 +85,6 @@ export interface ControllerDeps {
   loadXlitModel?: () => Promise<XlitModel>;
   /** This build's next step when the model cannot load (platform xlitModel.ts). Default convert.modelErrorNext. */
   xlitLoadFailedNext?: MessageKey;
-}
-
-/** Thrown at a check's pause when a newer check has started: the old one stops there, its result unused. */
-class CheckSuperseded extends Error {
-  constructor() {
-    super('a newer check replaced this one');
-  }
 }
 
 /** Choosing the writing helper's model: the open dialog, and the chosen file's SHA-256. */
@@ -163,12 +155,10 @@ export class SessionController {
   private state: ControllerState;
   private readonly listeners = new Set<() => void>();
   private readonly adapterFor: (fileName: string) => FormatAdapter | null;
-  private readonly queue = new RecheckQueue(RECHECK_DELAY_MS, (text) => this.checkTypedText(text));
-  private linter: Promise<RulesLinter> | null = null;
+  /** The check pipeline: typing pause, linter, superseded checks (see DocumentChecker). */
+  private readonly checker: DocumentChecker;
   private loaded: LoadedFile | null = null;
   private documents = 0;
-  /** Checks started; a check whose number is no longer the latest drops its result. */
-  private checks = 0;
   /** Counts every edit applied, decision made or text typed in the open document. */
   private changes = 0;
   /** `changes` when the document was opened or last saved: anything after it is unsaved work. */
@@ -177,8 +167,6 @@ export class SessionController {
   private typingRefused: Message | null = null;
   /** The error the last failed check showed; a check that works takes it down. */
   private checkFailure: Message | null = null;
-  /** Fixes the user applied while a re-check was pending (#34): the next check says so for any it cannot carry. */
-  private appliedWhileChecking = new Set<string>();
   private readonly tally = new DecisionTally();
   /** The last errors and notices shown, for ⋯ › Report a bug (F22 item 4); in memory only. */
   readonly problems = new RecentProblems();
@@ -203,14 +191,7 @@ export class SessionController {
     },
     markUnsaved: () => this.markChanged(),
     announce: (verb) => this.set({ announcement: this.announcement(verb) }),
-    dropLinter: () => {
-      // A worker linter holds a Worker until disposed; a check still on it rejects, and is superseded by the recheck.
-      void this.linter?.then(
-        (linter) => linter.dispose?.(),
-        () => {},
-      );
-      this.linter = null;
-    },
+    dropLinter: () => this.checker.dropLinter(),
     recheck: () => this.recheck(),
     modulesChanged: async () => {
       this.ai.modulesChanged(); // AI rewrites off: the run stops now, not after the re-check
@@ -243,10 +224,29 @@ export class SessionController {
   constructor(private readonly deps: ControllerDeps) {
     this.scriptEngines = deps.scriptEngines ?? createScriptEngines();
     this.helperInstalled = deps.helperInstalled ?? true;
+    this.checker = new DocumentChecker(
+      {
+        createLinter: deps.createLinter,
+        yieldToBrowser: deps.yieldToBrowser,
+        now: deps.now,
+        scriptEngines: this.scriptEngines,
+        options: (language) => {
+          const { settings, variantOverride, documentIgnoredRules } = this.state;
+          return checkOptions(settings, variantOverride, documentIgnoredRules, language);
+        },
+        depth: () => currentDepth(this.state.settings),
+        linterSettings: () => ({ variant: this.state.settings.fallbackVariant, words: [...this.state.settings.dictionary] }),
+        readTyped: (text) => this.readTyped(text),
+        currentSession: () => this.state.session,
+        onChecked: (result) => this.showChecked(result),
+        onFailed: (cause, loaded) => this.showCheckFailed(cause, loaded),
+      },
+      RECHECK_DELAY_MS,
+    );
     this.saveHost = {
       state: () => this.state,
       set: (patch) => this.set(patch),
-      flush: () => this.queue.flush(),
+      flush: () => this.checker.flush(),
       loaded: () => this.loaded,
       saveRefused: () => this.typingRefused,
       files: deps.files,
@@ -279,7 +279,7 @@ export class SessionController {
       adapterFor: this.adapterFor,
       files: deps.files,
       load: (name, path, adapter, bytes, isFile, recovered) => this.load(name, path, adapter, bytes, isFile, recovered),
-      linter: () => this.getLinter(),
+      linter: () => this.checker.linter(),
       scriptEngines: this.scriptEngines,
       now: deps.now,
       storeSettings: (settings) => this.settingsHost.storeSettings(settings),
@@ -355,7 +355,7 @@ export class SessionController {
       ...this.settingsHost,
       ...this.saveHost,
       tally: this.tally,
-      linter: () => this.getLinter(),
+      linter: () => this.checker.linter(),
       scriptEngines: this.scriptEngines,
       now: this.deps.now,
       showSession: (session) => this.showSession(session),
@@ -366,10 +366,10 @@ export class SessionController {
 
   /** Shows a resumed or recovered session in place of the fresh check's. */
   private showSession(session: CheckSession): void {
-    ++this.checks; // a check still running would replace the resumed session
+    this.checker.invalidate(); // a check still running would replace the resumed session
     this.ai.reset(); // AI answers are not saved, and none are replayed
     this.conversions.reset();
-    this.reviewChanged({ phase: 'ready', session, decided: this.tally.decided, checking: this.queue.waiting });
+    this.reviewChanged({ phase: 'ready', session, decided: this.tally.decided, checking: this.checker.waiting });
   }
 
   getState = (): ControllerState => this.state;
@@ -381,12 +381,12 @@ export class SessionController {
 
   /** Builds the linter ahead of the first check (the first build takes ~650 ms). */
   async warmUp(): Promise<void> {
-    await this.getLinter();
+    await this.checker.linter();
   }
 
   /** Resolves once no check is running (a pending typing pause is not waited for). */
   settled(): Promise<void> {
-    return this.queue.settled();
+    return this.checker.settled();
   }
 
   /**
@@ -450,7 +450,7 @@ export class SessionController {
       this.set({ error: openError(name, e), opening: null });
       return false;
     }
-    this.queue.cancel();
+    this.checker.cancelTyping();
     const { loaded, document } = read;
     await this.reviews.leave();
     this.documents = document.id;
@@ -479,7 +479,7 @@ export class SessionController {
       documentIgnoredRules: [],
       announcement: { message: msg('announce.checking'), seq: ++this.announcements },
     });
-    await this.queue.track(this.check(false));
+    await this.checker.start(loaded);
     if (recovered) {
       await this.reviews.openedRecovered(document, key);
       await recoveryActions.restoreCopy(this.recoverHost, recovered, loaded);
@@ -500,125 +500,97 @@ export class SessionController {
   editText(text: string): void {
     if (!this.state.document?.editable) return;
     this.markChanged();
-    this.queue.push(text);
+    this.checker.typed(text);
     this.reviewChanged({ checking: true, textChanges: this.state.textChanges + 1 });
   }
 
-  private async checkTypedText(text: string): Promise<void> {
+  /** The typing pause ended: reads the typed text (spec ruling 2). Null when it can't be read: no check runs. */
+  private async readTyped(text: string): Promise<LoadedFile | null> {
     const document = this.state.document;
-    if (!document || !this.loaded) return;
+    if (!document || !this.loaded) return null;
     let read: { loaded: LoadedFile; document: OpenDocument };
     try {
       read = await readTypedText(this.loaded, document, text);
     } catch (e) {
       // Too long to check, say: a save now would write the file without the typed text, so saves wait for a shorter one.
       if (e instanceof UnreadableFileError) this.typingRefused = openError(document.name, e);
-      this.set({ error: this.typingRefused ?? explain(msg('error.typed'), e, msg('error.typedNext')), checking: this.queue.waiting });
-      return;
+      this.set({ error: this.typingRefused ?? explain(msg('error.typed'), e, msg('error.typedNext')), checking: this.checker.waiting });
+      return null;
     }
     this.typingRefused = null;
     this.loaded = read.loaded;
     this.set({ document: read.document });
-    await this.check(true);
+    return read.loaded;
   }
 
   /** Re-checks the current document, keeping the decisions on paragraphs that did not change. */
   private recheck(): Promise<void> {
     if (!this.loaded) return Promise.resolve();
     this.set({ checking: true });
-    return this.queue.track(this.check(true));
+    return this.checker.recheck(this.loaded);
   }
 
-  private async check(keepDecisions: boolean): Promise<void> {
-    const loaded = this.loaded!;
-    const run = ++this.checks;
-    // The session is changed in place, so a decision made while this check runs still reaches carryDecisions.
-    const before = keepDecisions ? this.state.session : null;
-    // Between chunks the browser handles input, so the panel stays usable during a long check (F20 item 6); a check
-    // a newer one replaced stops at its next pause.
-    const pause = async () => {
-      await (this.deps.yieldToBrowser ?? yieldToBrowser)();
-      if (run !== this.checks) throw new CheckSuperseded();
-    };
-    try {
-      const linter = await this.getLinter();
-      const { settings, variantOverride, documentIgnoredRules } = this.state;
-      const options = checkOptions(settings, variantOverride, documentIgnoredRules, loaded.adapter.language);
-      const session = await CheckSession.start(loaded.paras, options, { linter, now: this.deps.now, pause, scriptEngines: this.scriptEngines });
-      if (run !== this.checks) return;
-      // The depth may have moved while the check ran.
-      session.setDepth(currentDepth(this.state.settings));
-      let applyLost = false;
-      let rewriteDropped = false;
-      if (before) {
-        const { unchanged, copies } = matchParagraphs(before.paragraphs(), loaded.paras);
-        const decisions = userDecisions(before);
-        // An Apply pressed in the typing pause went to the old text; if its paragraph changed, nothing carries it (#34).
-        applyLost = decisions.some((d) => d.status === 'applied' && this.appliedWhileChecking.has(d.candidateId) && !unchanged.has(d.paraId));
-        // AI answers after the rule decisions: a rewrite was made for its sentence with the accepted fixes in it.
-        const carried = carryDecisions(decisions, session, unchanged, copies);
-        // Conversions last: one is kept only while its sentence reads as it did, rule fixes included.
-        const conversions = session.carryConversionsFrom(before, unchanged);
-        this.tally.remap(new Map([...carried, ...this.ai.sessionReplaced(before, session, unchanged), ...conversions]));
-        // A conversion run offers into the session it started on, which is now gone.
-        this.conversions.sessionReplaced();
-        // An applied AI rewrite that could not be placed again went back to the original sentence (#39).
-        rewriteDropped = session.droppedAppliedRewrites().length > 0;
-      }
-      // Typing queued behind this check: a fix applied in a paragraph it left alone may be lost by the next one.
-      if (!this.queue.waiting) this.appliedWhileChecking.clear();
-      // A new document's result is announced; a re-check while typing stays quiet.
-      // Never let "nothing to decide" read as an all-clear for text that was not checked, as the panel says it.
-      const setAside = session.otherScriptParagraphs().length;
-      const passages = session.uncheckedPassages().length;
-      // Whole paragraphs of another script only: the older wording fits; a passage can be any language.
-      const labels = proofreadingLabels(session);
-      const checked =
-        passages > 0
-          ? labels.announcePassages
-          : setAside > 0
-            ? labels.announceOnly
-            : !session.hasCheckedText()
-              ? labels.announceNothing
-              : 'announce.checked';
-      const finished = withNotChecked(msg(checked, { count: session.rankedDecisionCount() }), session.uncheckedParagraphs().length);
-      const announcement = before ? {} : { announcement: { message: finished, seq: ++this.announcements } };
-      // "Nothing can be saved until the text is checked" (or a save refused for it) is no longer true.
-      const error = this.state.error;
-      const outdated = error !== null && (error === this.checkFailure || error.key === 'error.saveNotChecked');
-      this.checkFailure = null;
-      // A new session: an undo toast's places and batch belong to the old one.
-      this.reviewChanged({
-        phase: 'ready',
-        session,
-        checking: this.queue.waiting,
-        ...announcement,
-        ...(outdated ? { error: null } : {}),
-        // One notice slot: a lost Apply names a paragraph the user typed in, so it wins over a dropped rewrite.
-        ...(applyLost ? { notice: msg('notice.applyLostToTyping') } : rewriteDropped ? { notice: msg('notice.rewriteDropped') } : {}),
-      });
-      if (before) {
-        this.reviews.changed();
-        this.recovery.changed();
-      }
-      // After every check, so a goal switch (whose own modules may differ) releases too.
-      this.releaseModules(session.modules);
-    } catch (e) {
-      if (run !== this.checks) return;
-      // Typed text that failed its check: the session still holds the older text, so save() refuses until a check works.
-      const stale = this.state.session !== null && !sameParagraphs(this.state.session.paragraphs(), loaded.paras);
-      const error = explain(msg('error.check'), e, msg(stale ? 'error.checkNextNotSaved' : 'error.checkNext'));
-      this.checkFailure = error;
-      this.set({ phase: this.state.session ? 'ready' : 'empty', error, checking: this.queue.waiting });
-      // A switch turned off before this re-check must still stop its module.
-      this.releaseModules(modulesFor(this.state.settings));
+  /** Shows a check's result: carries decisions from the session it replaces, announces and saves. */
+  private showChecked({ session, before, unchanged, copies, applyLost }: CheckResult): void {
+    let rewriteDropped = false;
+    if (before) {
+      // AI answers after the rule decisions: a rewrite was made for its sentence with the accepted fixes in it.
+      const carried = carryDecisions(userDecisions(before), session, unchanged, copies);
+      // Conversions last: one is kept only while its sentence reads as it did, rule fixes included.
+      const conversions = session.carryConversionsFrom(before, unchanged);
+      this.tally.remap(new Map([...carried, ...this.ai.sessionReplaced(before, session, unchanged), ...conversions]));
+      // A conversion run offers into the session it started on, which is now gone.
+      this.conversions.sessionReplaced();
+      // An applied AI rewrite that could not be placed again went back to the original sentence (#39).
+      rewriteDropped = session.droppedAppliedRewrites().length > 0;
     }
+    // A new document's result is announced; a re-check while typing stays quiet.
+    // Never let "nothing to decide" read as an all-clear for text that was not checked, as the panel says it.
+    const setAside = session.otherScriptParagraphs().length;
+    const passages = session.uncheckedPassages().length;
+    // Whole paragraphs of another script only: the older wording fits; a passage can be any language.
+    const labels = proofreadingLabels(session);
+    const checked =
+      passages > 0
+        ? labels.announcePassages
+        : setAside > 0
+          ? labels.announceOnly
+          : !session.hasCheckedText()
+            ? labels.announceNothing
+            : 'announce.checked';
+    const finished = withNotChecked(msg(checked, { count: session.rankedDecisionCount() }), session.uncheckedParagraphs().length);
+    const announcement = before ? {} : { announcement: { message: finished, seq: ++this.announcements } };
+    // "Nothing can be saved until the text is checked" (or a save refused for it) is no longer true.
+    const error = this.state.error;
+    const outdated = error !== null && (error === this.checkFailure || error.key === 'error.saveNotChecked');
+    this.checkFailure = null;
+    // A new session: an undo toast's places and batch belong to the old one.
+    this.reviewChanged({
+      phase: 'ready',
+      session,
+      checking: this.checker.waiting,
+      ...announcement,
+      ...(outdated ? { error: null } : {}),
+      // One notice slot: a lost Apply names a paragraph the user typed in, so it wins over a dropped rewrite.
+      ...(applyLost ? { notice: msg('notice.applyLostToTyping') } : rewriteDropped ? { notice: msg('notice.rewriteDropped') } : {}),
+    });
+    if (before) {
+      this.reviews.changed();
+      this.recovery.changed();
+    }
+    // After every check, so a goal switch (whose own modules may differ) releases too.
+    this.releaseModules(session.modules);
   }
 
-  private getLinter(): Promise<RulesLinter> {
-    const { fallbackVariant, dictionary } = this.state.settings;
-    this.linter ??= this.deps.createLinter(fallbackVariant, [...dictionary]);
-    return this.linter;
+  /** A check threw: shows why, and whether a save would leave out typed text. */
+  private showCheckFailed(cause: unknown, loaded: LoadedFile): void {
+    // Typed text that failed its check: the session still holds the older text, so save() refuses until a check works.
+    const stale = this.state.session !== null && !sameParagraphs(this.state.session.paragraphs(), loaded.paras);
+    const error = explain(msg('error.check'), cause, msg(stale ? 'error.checkNextNotSaved' : 'error.checkNext'));
+    this.checkFailure = error;
+    this.set({ phase: this.state.session ? 'ready' : 'empty', error, checking: this.checker.waiting });
+    // A switch turned off before this re-check must still stop its module.
+    this.releaseModules(modulesFor(this.state.settings));
   }
 
   // ---- review --------------------------------------------------------------
@@ -841,7 +813,7 @@ export class SessionController {
       this.set({ error: plainError(e) });
       return;
     }
-    if (appliedBefore) for (const id of appliedIds(session)) if (!appliedBefore.has(id)) this.appliedWhileChecking.add(id);
+    if (appliedBefore) this.checker.noteApplied([...appliedIds(session)].filter((id) => !appliedBefore.has(id)));
     this.markChanged();
     count();
     // A reject or "Review again" changes no text, so an open preview stays.
@@ -895,8 +867,8 @@ export class SessionController {
    */
   async close(): Promise<void> {
     if (!this.state.document) return;
-    this.queue.cancel();
-    ++this.checks; // a check still running would show its result after the close
+    this.checker.cancelTyping();
+    this.checker.invalidate(); // a check still running would show its result after the close
     await this.reviews.leave();
     this.loaded = null;
     this.openFileKey = null;
