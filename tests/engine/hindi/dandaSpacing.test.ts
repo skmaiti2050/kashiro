@@ -107,6 +107,14 @@ describe('a pipe typed as a danda', () => {
     expect(offered('नाम | शहर\n:-: | ---\nराम | दिल्ली')).toEqual([]);
   });
 
+  // The trailing "x" makes the delimiter test fail, which is the case that used to backtrack quadratically.
+  it('checks a line of 40,000 spaces around a pipe in linear time', () => {
+    const text = `${' '.repeat(40_000)}-|${' '.repeat(40_000)}x`;
+    const start = performance.now();
+    findDandaSlips(para(text), undefined);
+    expect(performance.now() - start).toBeLessThan(200);
+  });
+
   it('still offers a sentence-end pipe when no line is a table delimiter row', () => {
     expect(offered('वह गया |\n--- नोट')).toHaveLength(1);
   });

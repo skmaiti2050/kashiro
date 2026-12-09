@@ -13,8 +13,8 @@ const DOUBLE_DANDA = /(?<!।)।।(?!।)/gu;
 
 // "गया |": a pipe (with the spaces before it) after a Devanagari letter, then a line end, or a space or nothing and a Devanagari letter
 const PIPE_AS_DANDA = new RegExp(String.raw`(?<=${DEVANAGARI_LETTER})[ \t]*\|(?=[ \t]*(?:\r?\n|$)|[ \t]*${DEVANAGARI_LETTER})`, 'gu');
-// "--- | ---", "|:---|---:|", ":-: | ---": a Markdown table delimiter row (dash runs with optional colons, split by pipes)
-const TABLE_DELIMITER_ROW = /^(?=[^\n]*\|)[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/mu;
+// "--- | ---", "|:---|---:|", ":-: | ---": a Markdown table delimiter row (dash runs with optional colons, split by pipes; each whitespace run follows a pipe or a dash so none can overlap)
+const TABLE_DELIMITER_ROW = /^(?=[^\n]*\|)[ \t]*(?:\|[ \t]*)?:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?$/mu;
 const STARTS_WITH_LETTER = new RegExp(`^${DEVANAGARI_LETTER}`, 'u');
 
 /** Danda slips: space before it, no space after it, and two in a row. Matches touching a lock are skipped. */
