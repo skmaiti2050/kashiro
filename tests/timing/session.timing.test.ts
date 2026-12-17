@@ -3,6 +3,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { CheckSession, type CheckOptions } from '@/engine/session';
 import { createLinter, type RulesLinter } from '@/engine/linter';
+import { rememberLints } from '@/engine/lintMemory';
 import type { Paragraph } from '@/engine/types';
 import { markdownAdapter } from '@/formats/text';
 
@@ -60,6 +61,25 @@ describe('performance', () => {
     expect([...top, ...more].some((d) => d.kind === 'otherLanguage')).toBe(true);
     expect({ rulesMs: rulesMs < 300, decisionsMs: decisionsMs < 150 }).toEqual({ rulesMs: true, decisionsMs: true });
   });
+
+  // #13: with the lint memory, a re-check after an edit asks Harper about the edited paragraph only.
+  // Measured on the dev PC (harper.js 2.13.0, 24,180 words, 325 paragraphs): the first check ~2,200 ms,
+  // the edited re-check ~48 ms. The budget is twice that, rounded up to 50 ms.
+  const RECHECK_BUDGET_MS = 100;
+  it('a re-check of ~24,000 words with one edited paragraph uses the lint memory', async () => {
+    const paras: Paragraph[] = [];
+    for (let r = 0; r < 65; r++) PARAGRAPHS.forEach((text) => paras.push({ id: paras.length, text: `${text} Note ${r}.` }));
+    const words = paras.reduce((n, p) => n + p.text.split(/\s+/).length, 0);
+    expect(words).toBeGreaterThanOrEqual(24_000);
+
+    const remembering = rememberLints(linter);
+    await CheckSession.start(paras, OPTIONS, { linter: remembering }); // warm: every paragraph is remembered
+    const edited = paras.map((p) => (p.id === 100 ? { ...p, text: `${p.text} One more sentence was added here.` } : p));
+    const t0 = performance.now();
+    await CheckSession.start(edited, OPTIONS, { linter: remembering });
+    const ms = performance.now() - t0;
+    expect(ms).toBeLessThan(RECHECK_BUDGET_MS);
+  }, 120_000);
 
   // Task F21d (F21c adversarial review I-4): Harper took 102 s on 1,500 words with one 20,000-character key in them,
   // and 44 s on a Markdown file with a 10,000-character data URI. A whitespace-free run longer than 200 characters

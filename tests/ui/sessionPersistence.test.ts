@@ -436,7 +436,14 @@ describe('saved reviews: fix round 1', () => {
     await first.controller.reviews.flush();
 
     let failing = false;
-    const flaky: RulesLinter = { ...linter, variant: linter.variant, lintParagraphs: (p, l) => (failing ? Promise.reject(new Error('checker stopped')) : linter.lintParagraphs(p, l)) };
+    const flaky: RulesLinter = {
+      ...linter,
+      // Another variant misses the lint memory, so the failing linter is asked again.
+      get variant() {
+        return failing ? 'British' : linter.variant;
+      },
+      lintParagraphs: (p, l) => (failing ? Promise.reject(new Error('checker stopped')) : linter.lintParagraphs(p, l)),
+    };
     const { controller } = run(disk, { createLinter: async () => flaky });
     await controller.openFile(FILE);
     failing = true;

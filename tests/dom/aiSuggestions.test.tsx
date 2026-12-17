@@ -490,7 +490,7 @@ describe('an edit from one preview closes the other (Task F14)', () => {
       await controller.ai.settled();
     });
     const session = controller.getState().session!;
-    act(() => controller.editText(`${FIRST}\n\n${SECOND} Zzbreak`));
+    act(() => controller.editText(`${FIRST} Zzbreak\n\n${SECOND} Zzbreak`));
     expect(controller.getState().checking).toBe(true);
     fireEvent.click(within(aiGroup()).getByRole('button', { name: 'Choose helper suggestions to accept (1)…' }));
     fireEvent.click(within(aiGroup()).getByRole('checkbox'));

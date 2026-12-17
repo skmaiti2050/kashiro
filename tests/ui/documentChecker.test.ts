@@ -132,4 +132,53 @@ describe('DocumentChecker', () => {
     expect(results).toHaveLength(0);
     expect(failures).toEqual([{ cause, loaded }]);
   });
+
+  /** The shared linter, recording the paragraph texts Harper is asked about. */
+  function spyLinter() {
+    const paragraphTexts: string[] = [];
+    const spellingTexts: string[] = [];
+    const spy: RulesLinter = {
+      lintParagraphs: (paras, language) => {
+        paragraphTexts.push(...paras.map((p) => p.text));
+        return linter.lintParagraphs(paras, language);
+      },
+      lintSpelling: (paras, variant) => {
+        spellingTexts.push(...paras.map((p) => p.text));
+        return linter.lintSpelling(paras, variant);
+      },
+      addWords: (words) => linter.addWords(words),
+      setVariant: (v) => linter.setVariant(v),
+      get variant() {
+        return linter.variant;
+      },
+    };
+    const clear = () => {
+      paragraphTexts.length = 0;
+      spellingTexts.length = 0;
+    };
+    return { spy, paragraphTexts, spellingTexts, clear };
+  }
+
+  const THREE = 'Teh first paragraph is here.\n\nThe second paragraph is here.\n\nThe third paragraph is here.';
+  const THREE_EDITED = 'Teh first paragraph is here.\n\nThe second paragraph was edited here.\n\nThe third paragraph is here.';
+
+  it('a re-check asks Harper only about the paragraph that changed (#13)', async () => {
+    const { spy, paragraphTexts, spellingTexts, clear } = spyLinter();
+    const { checker } = makeChecker({ createLinter: async () => spy });
+    await checker.start(await loadedOf(THREE));
+    clear();
+    await checker.recheck(await loadedOf(THREE_EDITED));
+    expect(paragraphTexts).toEqual(['The second paragraph was edited here.']);
+    expect(new Set(spellingTexts)).toEqual(new Set(['The second paragraph was edited here.']));
+  });
+
+  it('after dropLinter the next check asks Harper about every paragraph again', async () => {
+    const { spy, paragraphTexts, clear } = spyLinter();
+    const { checker } = makeChecker({ createLinter: async () => spy });
+    await checker.start(await loadedOf(THREE));
+    clear();
+    checker.dropLinter();
+    await checker.recheck(await loadedOf(THREE));
+    expect(paragraphTexts).toEqual(['Teh first paragraph is here.', 'The second paragraph is here.', 'The third paragraph is here.']);
+  });
 });

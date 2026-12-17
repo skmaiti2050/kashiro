@@ -2,6 +2,7 @@ import { userDecisions } from '@/engine/carryDecisions';
 import type { ReviewDepth } from '@/engine/depth';
 import type { LanguageEngine } from '@/engine/languageEngine';
 import type { RulesLinter } from '@/engine/linter';
+import { rememberLints } from '@/engine/lintMemory';
 import { CheckSession, type CheckOptions } from '@/engine/session';
 import type { Variant } from '@/engine/types';
 import type { FormatAdapter } from '@/formats/types';
@@ -71,7 +72,7 @@ export class DocumentChecker {
   linter(): Promise<RulesLinter> {
     if (!this.linterBuild) {
       const { variant, words } = this.deps.linterSettings();
-      this.linterBuild = this.deps.createLinter(variant, words);
+      this.linterBuild = this.deps.createLinter(variant, words).then(rememberLints);
     }
     return this.linterBuild;
   }
