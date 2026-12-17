@@ -1,7 +1,9 @@
 import type { Candidate, Span } from './types';
 import type { TrustPolicy } from './languageEngine';
 import { isClearProseSentence } from './clearProse';
-import { isSlipDoubling } from './tiers';
+import { isArticleSwap, isSlipDoubling } from './tiers';
+import { sentenceSpans } from './sentences';
+import { TAKES_A, TAKES_AN } from './wordlists/articles';
 import { doubledWord } from './wordFlags';
 import { VETTED_TYPOS } from './wordlists/typos';
 
@@ -10,9 +12,10 @@ import { VETTED_TYPOS } from './wordlists/typos';
  * apply all" applies every ticked fix with one click, so a fix starts ticked only when it belongs to a closed,
  * listed set: a doubled word on the slip allowlist (isSlipDoubling), one copy and the space between removed,
  * except a doubled "a" or "an" in any case (isLetterPair), or a misspelling on the vetted typo table (VETTED_TYPOS,
- * #5, owner decision 2026-12-09), and only in a clear prose sentence (isClearProseSentence).
- * Everything else starts unticked, however safe its shape looks. That includes every a/an swap: re-reviews 4 to 6
- * each found a new way a ticked one was wrong ("Class A office", "a equal b", "mother an father" for "and").
+ * #5, owner decision 2026-12-09), or a lowercase "a" → "an" before a vetted word (isVettedArticleSwap, #6, owner
+ * decision 2026-12-17), and only in a clear prose sentence (isClearProseSentence).
+ * Everything else starts unticked, however safe its shape looks. That includes every other a/an swap: re-reviews 4
+ * to 6 each found a new way a ticked one was wrong ("Class A office", "a equal b", "mother an father" for "and").
  * Capitals, "i" → "I", punctuation spacing, dot runs, other formatting, whitespace, other spelling slips and the kinds
  * the user opted into start unticked too. Guessing from a fix's shape missed new cases in every review (F5
  * re-review 4), so nothing here is inferred from one.
@@ -42,10 +45,33 @@ function startsTicked(c: Candidate, ctx: TickContext): boolean {
   if (text === undefined || c.replacements.length !== 1 || ctx.optedIn(c) || isLetterPair(c)) return false;
   if (ctx.ticks(c.paraId) === 'none') return false;
   if (text.slice(c.span.start, c.span.end) !== c.original) return false;
-  if (!isSlipDoubling(c, text) && !isVettedTypo(c)) return false;
+  if (!isSlipDoubling(c, text) && !isVettedTypo(c) && !isVettedArticleSwap(c, text, ctx.unknownWords(c.paraId))) return false;
   if (followsMentionWord(text, c.span, isVettedTypo(c)) || isTaggedOrQuoted(text, c.span)) return false;
   // Only in a clear prose sentence (Task F21d, owner decision 2026-10-29): elsewhere it may be command text.
   return isClearProseSentence(text, c.span, { commandText: ctx.commandText(c.paraId), unknownWords: ctx.unknownWords(c.paraId) });
+}
+
+/** Words of the vetted a/an table (mostly nouns): one right before "a" looks like "a" typed for "and" ("apple a orange"). */
+const TABLE_WORDS: ReadonlySet<string> = new Set([...TAKES_A, ...TAKES_AN]);
+const TAKES_AN_WORDS: ReadonlySet<string> = new Set(TAKES_AN);
+/** The word right after the article: "apple" in " apple fell". */
+const WORD_AFTER = /^\s+(\p{Ll}+)/u;
+/** The word right before the article: "ate" in "I ate ". */
+const WORD_BEFORE = /(\p{L}+)\s+$/u;
+
+/**
+ * A lowercase "a" → "an" before a word the vetted table says takes "an" (#6, owner decision 2026-12-17). "an" → "a"
+ * never ticks: "an" is too often "and" ("mother an father"). Not after a table word ("apple a orange": "a" for "and"),
+ * and not in a sentence with another unknown word (Spanish "Tenemos a idea muy buena").
+ */
+function isVettedArticleSwap(c: Candidate, text: string, unknownWords: readonly Span[]): boolean {
+  if (c.original !== 'a' || c.replacements[0] !== 'an' || !isArticleSwap(c, text)) return false;
+  const next = WORD_AFTER.exec(text.slice(c.span.end))?.[1];
+  if (!next || !TAKES_AN_WORDS.has(next)) return false;
+  const before = WORD_BEFORE.exec(text.slice(Math.max(0, c.span.start - MENTION_LOOKBEHIND), c.span.start))?.[1];
+  if (before && TABLE_WORDS.has(before.toLowerCase())) return false;
+  const sentence = sentenceSpans(text).find((s) => s.start <= c.span.start && c.span.end <= s.end);
+  return !sentence || !unknownWords.some((w) => sentence.start <= w.start && w.end <= sentence.end);
 }
 
 /** A Spelling or Typo fix that is exactly an entry of the vetted table: the typo and its one fix (#5). */

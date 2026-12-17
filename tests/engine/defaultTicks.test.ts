@@ -1,8 +1,9 @@
 /**
  * "Review and apply all" on the simple-fixes card applies its ticked fixes with one click, so a fix starts ticked
  * only when it belongs to a closed, listed set: a doubled word on the allowlist, never next to another fix (Task
- * F6). Every a/an swap stays on the card unticked (Task F8, owner decision 2026-10-26): reviews #4 to #6 each found
- * a new way a ticked one was wrong. A misspelling on the vetted typo table also starts ticked (#5). Everything
+ * F6). An a/an swap stays on the card unticked (Task F8, owner decision 2026-10-26): reviews #4 to #6 each found
+ * a new way a ticked one was wrong. Only a lowercase "a → an" before a vetted word starts ticked (#6, owner decision
+ * 2026-12-17). A misspelling on the vetted typo table also starts ticked (#5). Everything
  * else is listed unticked (Task F5's repros stay unticked).
  */
 import { describe, it, expect, beforeAll } from 'vitest';
@@ -43,27 +44,24 @@ const outputOf = async (text: string, over: Partial<CheckOptions> = {}) =>
   (await applyAllWithDefaultTicks([{ id: 0, text }], over)).session.outputText(0);
 
 describe('the simple-fixes card ticks only a closed set of fixes (Task F6, owner decision 2026-10-26)', () => {
-  it('ticks a doubled word on the allowlist; lists the rest unticked, the article swap included (Task F8)', async () => {
+  it('ticks a doubled word on the allowlist and a vetted a → an swap; lists the rest unticked (Task F8, #6)', async () => {
     const { session, ticked, unticked } = await applyAllWithDefaultTicks([
       { id: 0, text: 'I think teh cat of of mine ate a apple. It rained today. we left early.' },
     ]);
-    expect(ticked).toEqual(['teh → the', 'of of → of']); // the typo is on the vetted table (#5)
-    expect(unticked).toEqual(['a → an', 'we → We']);
-    expect(session.outputText(0)).toBe('I think the cat of mine ate a apple. It rained today. we left early.');
+    expect(ticked).toEqual(['teh → the', 'of of → of', 'a → an']); // the typo is on the vetted table (#5)
+    expect(unticked).toEqual(['we → We']);
+    expect(session.outputText(0)).toBe('I think the cat of mine ate an apple. It rained today. we left early.');
   });
 
   it.each([
     // Right swaps the vetted table confirms: still offered, unticked (owner decision 2026-10-26).
     ['He is an useful man.', 'an → a'],
-    ['Wait a hour please.', 'a → an'],
-    ['He is a honest man.', 'a → an'],
     ['It was an one-time deal.', 'an → a'],
     ['He joined an union.', 'an → a'],
     ['She found an unique stone.', 'an → a'],
     ['A apple fell.', 'A → An'],
     ['a apple', 'a → an'],
     ['A apple', 'A → An'],
-    ['We had chai with a apple at the dhaba.', 'a → an'],
     // "an" or "a" typed for "and" (F7 re-review 6, I-1), a letter label (M-1), Spanish "a" (M-2).
     ['My mother an father came to the school.', 'an → a'],
     ['Bring a pen an paper to the exam.', 'an → a'],
@@ -79,6 +77,16 @@ describe('the simple-fixes card ticks only a closed set of fixes (Task F6, owner
   });
 
   it.each([
+    ['Wait a hour please.', 'Wait an hour please.'],
+    ['He is a honest man.', 'He is an honest man.'],
+    ['We had chai with a apple at the dhaba.', 'We had chai with an apple at the dhaba.'],
+  ])('ticks a lowercase a → an before a vetted word: "%s" (#6)', async (text, fixed) => {
+    const { ticked } = await applyAllWithDefaultTicks([{ id: 0, text }]);
+    expect(ticked).toEqual(['a → an']);
+    expect(await outputOf(text)).toBe(fixed);
+  });
+
+  it.each([
     // The table says the other article, or doesn't list the word (F5 re-review 4, I-1).
     'Police found an unidentified man near the gate.',
     'He has an urticaria rash.',
@@ -87,6 +95,11 @@ describe('the simple-fixes card ticks only a closed set of fixes (Task F6, owner
     'It was an historic day.',
     'He ate a APPLE.',
     'He ate a *apple* today.',
+    // A variable, a word the table leaves out, a quoted example, a mention word (#6).
+    'Why does a equal b?',
+    'Plug in a usb drive.',
+    "He said 'a apple' twice.",
+    'Use the keyword a apple here.',
     // Outside the closed set: capitals, "i" → "I", punctuation spacing and dot runs (I-2 to I-4, M-4, M-5).
     'See page four, contd. from the last issue.',
     'Hmm . . . yes, we can.',

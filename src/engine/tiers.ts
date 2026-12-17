@@ -152,7 +152,7 @@ const MAY_TAKE_AN = /^(?:herb|homage|honest|hono|hour|heir)/;
  * does not tell (MAY_NOT_TAKE_AN, MAY_TAKE_AN), the "fix" is often wrong ("an they" means "and they"), so it is
  * not an article swap for safety purposes.
  */
-function isArticleSwap(c: Candidate, text: string | undefined): boolean {
+export function isArticleSwap(c: Candidate, text: string | undefined): boolean {
   if (c.kind !== 'Miscellaneous' || c.replacements.length !== 1 || text === undefined) return false;
   const o = c.original.toLowerCase();
   const r = c.replacements[0].toLowerCase();

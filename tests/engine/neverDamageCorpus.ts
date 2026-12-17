@@ -349,14 +349,15 @@ export const TICK_TRUTH: readonly TickTruth[] = [
   { input: 'We said teh the the cat.', mayTick: [] },
   { input: 'Follow #teh for news every day.', mayTick: [] },
   { input: "The misspelling 'teh' is very common.", mayTick: [] },
-  // Task F8 (owner decision 2026-10-26): no a/an swap starts ticked, however right it is.
-  { input: 'He ate a apple.', mayTick: [] },
+  // Task F8 (owner decision 2026-10-26): no a/an swap starts ticked, except a lowercase "a" → "an" before a vetted
+  // word (#6, owner decision 2026-12-17).
+  { input: 'He ate a apple.', mayTick: ['a → an @ 7'], ticked: true },
   { input: 'A apple fell. A elephant came.', mayTick: [] },
   { input: 'It is an useful tool.', mayTick: [] },
-  { input: 'Wait a hour please.', mayTick: [] },
+  { input: 'Wait a hour please.', mayTick: ['a → an @ 5'], ticked: true },
   { input: 'a apple', mayTick: [] },
   { input: 'A apple', mayTick: [] },
-  { input: 'He ate a apple and the the cake.', mayTick: ['the the → the @ 19'], ticked: true },
+  { input: 'He ate a apple and the the cake.', mayTick: ['a → an @ 7', 'the the → the @ 19'], ticked: true },
   // F7 re-review 6, I-1: "an" or "a" typed for "and"; M-1: a letter label; M-2: Spanish "a".
   { input: 'My mother an father came to the school.', mayTick: [] },
   { input: 'Bring a pen an paper to the exam.', mayTick: [] },
@@ -481,7 +482,7 @@ export const TICK_TRUTH: readonly TickTruth[] = [
   { input: 'We stayed with the An family in Seoul.', mayTick: [] },
   { input: 'Dr. An home visits are on Fridays.', mayTick: [] },
   // F6 re-review 5, I-2: a lowercase "a" as a variable before a word that is also a verb.
-  { input: 'He ate a apple, so why does a equal b?', mayTick: [] },
+  { input: 'He ate a apple, so why does a equal b?', mayTick: ['a → an @ 7'], ticked: true },
   { input: 'Why does a equal b in this proof?', mayTick: [] },
   { input: 'Will a increase if b falls?', mayTick: [] },
   { input: 'Can a end before b starts?', mayTick: [] },

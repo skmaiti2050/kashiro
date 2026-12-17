@@ -1,6 +1,7 @@
 /**
- * The vetted a/an table (Task F6). Unused since Task F8 (no a/an swap starts ticked in v1.0); kept, with its by-ear
- * tests, for the v1.1 decision on ticking article swaps before these words again.
+ * The vetted a/an table (Task F6). A lowercase "a" → "an" before a TAKES_AN word may start ticked (#6, see
+ * isVettedArticleSwap in defaultTicks.ts); every other a/an swap starts unticked (Task F8). Both lists also guard that
+ * rule ("apple a orange" is "a" typed for "and").
  *
  * The article follows the word's first *sound*, which its spelling doesn't always tell ("a union", "an uncle",
  * "an hour", "a house", "a one-off"), so the words are listed by hand rather than guessed.
