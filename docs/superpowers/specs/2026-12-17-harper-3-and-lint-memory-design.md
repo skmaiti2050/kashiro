@@ -91,3 +91,14 @@ the report summary in the commit message, or roll back.
   without the memory.
 - `tests/timing`: a re-check of a long document with one edited paragraph is far under the first check. The
   builder sets the budget from a measurement.
+
+## Outcome (2026-12-17)
+
+- Part 2 shipped. On the 24,180-word document a re-check with one edited paragraph takes ~48 ms in Node,
+  against ~2,200 ms for the first check (`tests/timing/session.timing.test.ts`, budget 100 ms).
+- Part 1 was deferred by the owner. 3.4.0 is a GitHub release only; npm's newest is 3.2.0. On 3.2.0 the case
+  guard passed, but Harper now reports a lowercase acronym as a capitalisation lint instead of a spelling lint:
+  "He aws late again." gets "AWS" (2.13: a spelling flag), and "rds", "nasa", "ceo", "usa" and "api" behave the
+  same. "docker" is no longer flagged. `tests/engine/linter.test.ts` "each entry is one Harper flags as a
+  misspelling on its own" fails on docker, aws and rds. The short command words ("aws", "rds") are known only in
+  command text because they are prose typos, so the upgrade needs its own design for this lint kind.
