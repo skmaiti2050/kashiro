@@ -483,6 +483,7 @@ export const TICK_TRUTH: readonly TickTruth[] = [
   { input: 'Dr. An home visits are on Fridays.', mayTick: [] },
   // F6 re-review 5, I-2: a lowercase "a" as a variable before a word that is also a verb.
   { input: 'He ate a apple, so why does a equal b?', mayTick: ['a → an @ 7'], ticked: true },
+  { input: 'Yesterday Tenemos came by and\nwe ate a apple near the market.', mayTick: [] },
   { input: 'Why does a equal b in this proof?', mayTick: [] },
   { input: 'Will a increase if b falls?', mayTick: [] },
   { input: 'Can a end before b starts?', mayTick: [] },

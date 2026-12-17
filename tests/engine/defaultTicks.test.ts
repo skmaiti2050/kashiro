@@ -100,6 +100,8 @@ describe('the simple-fixes card ticks only a closed set of fixes (Task F6, owner
     'Plug in a usb drive.',
     "He said 'a apple' twice.",
     'Use the keyword a apple here.',
+    // An unknown word on the other line of a hard-wrapped sentence still blocks the tick (#6 final review).
+    'Yesterday Tenemos came by and\nwe ate a apple near the market.',
     // Outside the closed set: capitals, "i" → "I", punctuation spacing and dot runs (I-2 to I-4, M-4, M-5).
     'See page four, contd. from the last issue.',
     'Hmm . . . yes, we can.',

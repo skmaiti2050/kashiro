@@ -1,8 +1,7 @@
 import type { Candidate, Span } from './types';
 import type { TrustPolicy } from './languageEngine';
-import { isClearProseSentence } from './clearProse';
+import { isClearProseSentence, proseSentenceAt, type LineSigns } from './clearProse';
 import { isArticleSwap, isSlipDoubling } from './tiers';
-import { sentenceSpans } from './sentences';
 import { TAKES_A, TAKES_AN } from './wordlists/articles';
 import { doubledWord } from './wordFlags';
 import { VETTED_TYPOS } from './wordlists/typos';
@@ -45,10 +44,11 @@ function startsTicked(c: Candidate, ctx: TickContext): boolean {
   if (text === undefined || c.replacements.length !== 1 || ctx.optedIn(c) || isLetterPair(c)) return false;
   if (ctx.ticks(c.paraId) === 'none') return false;
   if (text.slice(c.span.start, c.span.end) !== c.original) return false;
-  if (!isSlipDoubling(c, text) && !isVettedTypo(c) && !isVettedArticleSwap(c, text, ctx.unknownWords(c.paraId))) return false;
+  const signs = { commandText: ctx.commandText(c.paraId), unknownWords: ctx.unknownWords(c.paraId) };
+  if (!isSlipDoubling(c, text) && !isVettedTypo(c) && !isVettedArticleSwap(c, text, signs)) return false;
   if (followsMentionWord(text, c.span, isVettedTypo(c)) || isTaggedOrQuoted(text, c.span)) return false;
   // Only in a clear prose sentence (Task F21d, owner decision 2026-10-29): elsewhere it may be command text.
-  return isClearProseSentence(text, c.span, { commandText: ctx.commandText(c.paraId), unknownWords: ctx.unknownWords(c.paraId) });
+  return isClearProseSentence(text, c.span, signs);
 }
 
 /** Words of the vetted a/an table (mostly nouns): one right before "a" looks like "a" typed for "and" ("apple a orange"). */
@@ -64,14 +64,15 @@ const WORD_BEFORE = /(\p{L}+)\s+$/u;
  * never ticks: "an" is too often "and" ("mother an father"). Not after a table word ("apple a orange": "a" for "and"),
  * and not in a sentence with another unknown word (Spanish "Tenemos a idea muy buena").
  */
-function isVettedArticleSwap(c: Candidate, text: string, unknownWords: readonly Span[]): boolean {
+function isVettedArticleSwap(c: Candidate, text: string, signs: LineSigns): boolean {
   if (c.original !== 'a' || c.replacements[0] !== 'an' || !isArticleSwap(c, text)) return false;
   const next = WORD_AFTER.exec(text.slice(c.span.end))?.[1];
   if (!next || !TAKES_AN_WORDS.has(next)) return false;
   const before = WORD_BEFORE.exec(text.slice(Math.max(0, c.span.start - MENTION_LOOKBEHIND), c.span.start))?.[1];
   if (before && TABLE_WORDS.has(before.toLowerCase())) return false;
-  const sentence = sentenceSpans(text).find((s) => s.start <= c.span.start && c.span.end <= s.end);
-  return !sentence || !unknownWords.some((w) => sentence.start <= w.start && w.end <= sentence.end);
+  // The same sentence the clear-prose check reads, wrapped lines joined; none found means no tick.
+  const sentence = proseSentenceAt(text, c.span.start, signs);
+  return sentence !== null && !signs.unknownWords.some((w) => sentence.start <= w.start && w.end <= sentence.end);
 }
 
 /** A Spelling or Typo fix that is exactly an entry of the vetted table: the typo and its one fix (#5). */

@@ -115,6 +115,11 @@ function tellsToRunSomething(sentence: string): boolean {
  * sign anywhere in the sentence makes it maybe). A sentence hard-wrapped over several lines is read whole
  * (joinWrappedLines).
  */
+/** The sentence of `text` holding `at`, a hard-wrapped one read whole (joinWrappedLines, which keeps offsets). */
+export function proseSentenceAt(text: string, at: number, signs: LineSigns): Span | null {
+  return sentenceAt(joinWrappedLines(text, signs), at);
+}
+
 export function isClearProseSentence(text: string, at: Span, signs: LineSigns): boolean {
   const { commandText } = signs;
   const joined = joinWrappedLines(text, signs);
