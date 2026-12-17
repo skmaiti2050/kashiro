@@ -1,3 +1,4 @@
+import { findRecognisedForeignSentences } from './otherLanguage';
 import { overlapsLocked } from './factLock';
 import type { Decision } from './decisions';
 import { findAlignedParagraphs } from './zeroClick';
@@ -5,7 +6,7 @@ import { checkTermMinRepeats, DEFAULT_TERM_MIN_REPEATS } from './terms';
 import type { TierContext } from './tiers';
 import { EditLedger } from './editLedger';
 import { prepareCheck } from './sessionSetup';
-import { hasLetterOf, mostlyNotChecked, uncheckedPassages, type UncheckedPassage } from './uncheckedScripts';
+import { ENGLISH_SCRIPT, hasLetterOf, mostlyNotChecked, uncheckedPassages, type UncheckedPassage } from './uncheckedScripts';
 import { DEFAULT_DEPTH, type ReviewDepth } from './depth';
 import { countWords } from './words';
 import { DEFAULT_MODULES, type ModuleSwitches } from './modules';
@@ -153,7 +154,13 @@ export class CheckSession {
     // Passages and checked text follow the proofreader's script. Its set-aside paragraphs are those another engine
     // checks (the not-checked one, or English in a document another engine proofreads).
     const setAside = new Set(paras.filter((p) => paragraphEngines.get(p.id) !== proofreader).map((p) => p.id));
-    session.passages = uncheckedPassages(paras, setAside, setup.foreignSentences, proofreaderScript);
+    // #40: a sentence English doesn't know is only reported when we can name its language (jargon is not).
+    // Another proofreader's foreign sentences are its own call, reported as it found them.
+    const foreign =
+      proofreaderScript === ENGLISH_SCRIPT
+        ? findRecognisedForeignSentences(setup.foreignSentences, [ctx.otherLatinSentences, ctx.romanisedSentences])
+        : setup.foreignSentences;
+    session.passages = uncheckedPassages(paras, setAside, foreign, proofreaderScript);
     session.checkedText = paras.some((p) => !setAside.has(p.id) && hasLetterOf(p.text, proofreaderScript));
     session.mostlyUnchecked = mostlyNotChecked(paras, setAside);
     addCandidates(session.s, found);

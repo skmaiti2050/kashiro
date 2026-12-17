@@ -127,9 +127,8 @@ export const MIN_REPORTED_FOREIGN_WORDS = 3;
 
 /**
  * The passages the check did not read inside the paragraphs it did check: other-script runs plus the foreign
- * sentences setup already found, in document order. Set-aside paragraphs (#2a) are skipped, a block marker covers them.
- * `ownScript` is the proofread script ('Latin' for English). Only English finds foreign sentences, so for any other
- * script the caller passes an empty map.
+ * sentences the caller reports (for English, only recognised ones: findRecognisedForeignSentences), in document order. Set-aside paragraphs (#2a) are skipped, a block marker covers them.
+ * `ownScript` is the proofread script ('Latin' for English); the foreign sentences are that proofreader's own.
  */
 export function uncheckedPassages(
   paras: readonly Paragraph[],

@@ -78,12 +78,12 @@ describe('a session sets aside paragraphs in another script', () => {
   });
 
   it('lists the passages it did not check inside English paragraphs, in document order (#29)', async () => {
-    const english = "She said नमस्ते and left teh room. C'est la vie, mon ami.";
+    const english = "She said नमस्ते and left teh room. Je ne sais pas où est la gare.";
     const s = await start([HINDI, english]);
     const passages = s.uncheckedPassages();
     expect(passages.map((p) => [p.paraId, p.kind, english.slice(p.span.start, p.span.end)])).toEqual([
       [1, 'otherScript', 'नमस्ते'],
-      [1, 'otherLanguage', "C'est la vie, mon ami."],
+      [1, 'otherLanguage', "Je ne sais pas où est la gare."],
     ]);
     // Report only: English checking is unchanged.
     expect(s.candidates().some((c) => c.paraId === 1 && c.original === 'teh')).toBe(true);

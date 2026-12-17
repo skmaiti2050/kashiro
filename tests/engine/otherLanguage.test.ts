@@ -344,3 +344,40 @@ describe('findOtherLanguageWords keeps French and Spanish sentences off the card
     expect([...findOtherLanguageWords(flags, new Set(), new Set(), whole, new Map([[0, text]]))]).toEqual(['makki']);
   });
 });
+
+describe('only recognised languages are reported as not checked (#40)', () => {
+  let linter: RulesLinter;
+  beforeAll(async () => {
+    linter = await createLinter('American');
+  });
+  const opts: CheckOptions = { preset: 'blog', variant: 'Indian', fallbackVariant: 'Indian', language: 'plaintext', dictionary: [] };
+  const JARGON = 'Onboardees see Reportees gamification badges.';
+  const FRENCH = 'Je ne sais pas où est la gare.';
+  const start = (text: string) => CheckSession.start([{ id: 0, text }], opts, { linter });
+  const reported = (s: CheckSession, text: string) => s.uncheckedPassages().map((p) => [p.paraId, p.kind, text.slice(p.span.start, p.span.end)]);
+
+  it('a jargon-heavy English sentence is not reported, though it is still foreign to the checker', async () => {
+    const s = await start(JARGON);
+    expect(findForeignSentences(s.candidates(), new Map([[0, JARGON]])).get(0)).toHaveLength(1);
+    expect(s.uncheckedPassages()).toEqual([]);
+  });
+
+  it('a French sentence is reported', async () => {
+    expect(reported(await start(FRENCH), FRENCH)).toEqual([[0, 'otherLanguage', FRENCH]]);
+  });
+
+  it('next to a jargon sentence, only the French one is reported', async () => {
+    const text = `${FRENCH} ${JARGON}`;
+    expect(reported(await start(text), text)).toEqual([[0, 'otherLanguage', FRENCH]]);
+  });
+
+  it('nothing in an unreported jargon sentence is fixed without a click', async () => {
+    const s = await start(JARGON);
+    expect(s.outcomes().filter((o) => o.auto)).toEqual([]);
+  });
+
+  it('a romanised Bengali sentence is still reported', async () => {
+    const text = 'ami kal school te jabo.';
+    expect(reported(await start(text), text)).toEqual([[0, 'otherLanguage', text]]);
+  });
+});

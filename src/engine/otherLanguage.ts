@@ -54,6 +54,23 @@ export function findOtherLatinSentences(foreign: ReadonlyMap<number, Span[]>, pa
 }
 
 /**
+ * The foreign sentences whose language we can name: those also in one of the `recognised` maps (other-Latin or
+ * romanised sentences). All of them come from the same sentenceSpans, so spans match exactly.
+ */
+export function findRecognisedForeignSentences(
+  foreign: ReadonlyMap<number, Span[]>,
+  recognised: ReadonlyArray<ReadonlyMap<number, Span[]> | undefined>,
+): Map<number, Span[]> {
+  const found = new Map<number, Span[]>();
+  for (const [paraId, spans] of foreign) {
+    const known = recognised.flatMap((map) => map?.get(paraId) ?? []);
+    const kept = spans.filter((s) => known.some((k) => k.start === s.start && k.end === s.end));
+    if (kept.length) found.set(paraId, kept);
+  }
+  return found;
+}
+
+/**
  * paraId → the sentences with a Spelling/Typo flag of a romanised Indian-language word ("dhaba te ate makki di
  * roti"). A two-letter "slip" there is more likely a word of that language (Punjabi "te", "and") than a typo.
  */
