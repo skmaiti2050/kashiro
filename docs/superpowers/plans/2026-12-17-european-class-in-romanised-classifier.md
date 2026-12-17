@@ -1,5 +1,8 @@
 # European Class in the Romanised Classifier Implementation Plan
 
+> **Stopped after Task 3 (2026-12-17):** no margin passed both gates. Task 2 was reverted (2415056) and Task 4 was not run.
+> See the spec's "Outcome" section.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Keep European words ("vivre", "quoi", "wiedersehen", "festa") off the "Words in Indian languages" card (#40 word level).
@@ -96,6 +99,11 @@ script gains a European gate.
 - [ ] **Step 5: Tune** `EUROPEAN_MARGIN` on the tune splits: run `tune` (Indian, word level) and `european tune` for margins −1, 0, 1, 2, 3. Pick the smallest margin where the Indian tune rate drops ≤ 2 points per language, and check that the European tune rate is ≥ 80%. Write a one-line comment above the constant with the chosen numbers. If no margin meets both, STOP and report the table (spec: report the trade-off, don't pick).
 - [ ] **Step 6: Run tests.** Same command as step 2. Expected: all PASS. Then run `npx vitest run --project timing tests/timing/session.timing.test.ts`. Expected: PASS (the 300 ms rules budget).
 - [ ] **Step 7: Commit** `feat(engine): keep European words off the Indian-language card (#40)`.
+
+**Task 3 amendment (owner, 2026-12-17):** see the spec's "Revision: common Indian words skip the veto". Add
+`commonIndian` to `RomanisedModelData` and the build (`COMMON_INDIAN_PER_LANGUAGE = 300`), rebuild the model, skip
+the veto for listed words, re-sweep margins 0 / 0.5 / 1, keep the "kaise"/"assi" tests unchanged and passing, and
+treat je/joie as known misses.
 
 ### Task 4: Gates and release checks
 
