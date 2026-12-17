@@ -85,7 +85,6 @@ function makeController(over: Partial<Omit<ControllerDeps, 'settings'>> & { sett
 }
 
 const CANT = "I can't go.\n\nYou can't stay.";
-const CANT_ONE_PARAGRAPH = "I can't go. You can't stay.";
 
 describe('SessionController: open and check', () => {
   it('open → the file is checked and its decisions are counted', async () => {
@@ -762,16 +761,18 @@ describe('SessionController: typing re-checks', () => {
     let failing = false;
     const flaky: RulesLinter = {
       ...shared,
-      variant: shared.variant,
+      // Another variant misses the lint memory, so the failing linter is asked about every paragraph.
+      get variant() {
+        return failing ? 'British' : shared.variant;
+      },
       lintParagraphs: (p, l) => (failing ? Promise.reject(new Error('checker stopped')) : shared.lintParagraphs(p, l)),
     };
     const { controller } = makeController({ files, createLinter: async () => flaky });
-    // One paragraph: the typed text changes it, so Harper is asked again (the lint memory answers unchanged ones).
-    await controller.openFile({ name: 'note.txt', path: '/docs/note.txt', bytes: encode(CANT_ONE_PARAGRAPH) });
+    await controller.openFile({ name: 'note.txt', path: '/docs/note.txt', bytes: encode(CANT) });
     controller.accept(controller.getState().session!.decisions().top[0].id); // can't → cannot, both places
     failing = true;
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const typed = `Hi there. ${CANT_ONE_PARAGRAPH}`;
+    const typed = `Hi there. ${CANT}`;
     controller.editText(typed);
     await vi.advanceTimersByTimeAsync(300);
     await controller.settled();
@@ -788,31 +789,34 @@ describe('SessionController: typing re-checks', () => {
     );
     // A check that works again: the typed text is saved as typed, with the decision on the unchanged paragraph.
     failing = false;
-    controller.editText(`${typed} More.`); // the same text would get the remembered failure again
+    controller.editText(typed);
     await vi.advanceTimersByTimeAsync(300);
     await controller.settled();
     expect(controller.getState().error).toBeNull(); // the "Nothing can be saved" banner goes (m7)
     expect(await controller.save()).toBe(true);
-    expect(decode(saves[0].bytes)).toBe("Hi there. I can't go. You can't stay. More."); // the edited paragraph carries no decision
+    expect(decode(saves[0].bytes)).toBe("Hi there. I can't go.\n\nYou cannot stay.");
   });
 
   it('a check that works again takes down the "Nothing can be saved" banner (final re-review m7)', async () => {
     let failing = false;
     const flaky: RulesLinter = {
       ...shared,
-      variant: shared.variant,
+      // Another variant misses the lint memory, so the failing linter is asked about every paragraph.
+      get variant() {
+        return failing ? 'British' : shared.variant;
+      },
       lintParagraphs: (p, l) => (failing ? Promise.reject(new Error('checker stopped')) : shared.lintParagraphs(p, l)),
     };
     const { controller } = makeController({ createLinter: async () => flaky });
-    await controller.openText(CANT_ONE_PARAGRAPH);
+    await controller.openText(CANT);
     failing = true;
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    controller.editText(`Hi there. ${CANT_ONE_PARAGRAPH}`);
+    controller.editText(`Hi there. ${CANT}`);
     await vi.advanceTimersByTimeAsync(300);
     await controller.settled();
     expect(english(controller.getState().error)).toMatch(/Nothing can be saved until the text is checked/);
     failing = false;
-    controller.editText(`Hi there. ${CANT_ONE_PARAGRAPH} More.`);
+    controller.editText(`Hi there. ${CANT} More.`);
     await vi.advanceTimersByTimeAsync(300);
     await controller.settled();
     expect(controller.getState().error).toBeNull();
