@@ -23,6 +23,11 @@ export interface RulesLinter {
 /** One of Harper's lints, copied out of WASM: a candidate without its paragraph. */
 type LintCopy = Omit<Candidate, 'id' | 'paraId' | 'source'>;
 
+/** A candidate's id: its paragraph, span and kind. The lint memory stamps remembered lints with it too. */
+export function candidateId(paraId: number, span: Span, kind: string): string {
+  return `${paraId}:${span.start}:${span.end}:${kind}`;
+}
+
 const ARTICLE = /^an?$/i;
 
 /**
@@ -107,7 +112,7 @@ async function toCandidates(
     }
     for (const { span, original, replacements, kind, message } of lints) {
       out.push({
-        id: `${p.id}:${span.start}:${span.end}:${kind}`,
+        id: candidateId(p.id, span, kind),
         paraId: p.id,
         span: { ...span },
         original,
