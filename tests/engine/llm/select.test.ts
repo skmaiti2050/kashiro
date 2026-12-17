@@ -204,6 +204,15 @@ describe('only checked English goes to the helper', () => {
     expect(pickSentences(s, 10, ['en']).map((p) => p.text)).toEqual(['It was late.']);
   });
 
+  it('a foreign sentence that is not reported (jargon, or a language we cannot name) is still not read (#40)', async () => {
+    const jargon = 'Onboardees see Reportees gamification badges.';
+    const text = `It was late. ${jargon}`;
+    const s = await start([{ id: 0, text }]);
+    expect(s.uncheckedPassages()).toEqual([]);
+    expect(helperReads(s, 0, { start: text.indexOf(jargon), end: text.length }, ['en'])).toBe(false);
+    expect(helperReads(s, 0, { start: 0, end: 'It was late.'.length }, ['en'])).toBe(true);
+  });
+
   it('helperReads is true for checked English and false for a paragraph not in the document', async () => {
     const s = await start([{ id: 0, text: PARA0 }]);
     expect(helperReads(s, 0, DOG, ['en'])).toBe(true);

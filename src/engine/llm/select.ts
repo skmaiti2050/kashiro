@@ -18,13 +18,15 @@ export interface PickedSentence {
 /**
  * True when the helper may read this part of a paragraph: text the proofreader checked, in one of the chosen model's
  * `languages`. A set-aside paragraph, one in another language, or a sentence holding an unchecked passage (other-script
- * words, a reported foreign sentence) is out. Decided by the engine's spoken language, not its id.
+ * words, a foreign sentence, reported or not) is out. Decided by the engine's spoken language, not its id.
  */
 export function helperReads(session: CheckSession, paraId: number, span: Span, languages: readonly string[]): boolean {
   const language = session.engineOf(paraId)?.language;
   if (!language || !languages.includes(language)) return false;
   // A paragraph its engine could not check (a Hindi engine reports these) is not text the proofreader checked.
   if (session.uncheckedParagraphs().includes(paraId)) return false;
+  // #40: an unreported foreign sentence (jargon, a language we cannot name) is no more the helper's than a reported one.
+  if (session.inForeignSentence(paraId, span)) return false;
   return !session.uncheckedPassages().some((u) => u.paraId === paraId && overlaps(u.span, span));
 }
 

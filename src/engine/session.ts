@@ -21,6 +21,7 @@ import { addCandidates, autoApply, holdBackChangedTokens } from './sessionIntake
 import type { SessionState } from './sessionState';
 import {
   byPosition,
+  overlaps,
   TRACKED_CHANGE_REASON,
   type CheckOptions,
   type Edit,
@@ -209,6 +210,11 @@ export class CheckSession {
   /** Words in another script and sentences in another language inside checked paragraphs: reported, not checked (#29). */
   uncheckedPassages(): UncheckedPassage[] {
     return [...this.passages];
+  }
+
+  /** True when `span` overlaps a sentence English mostly doesn't know, reported or not (jargon, an unnamed language). */
+  inForeignSentence(paraId: number, span: Span): boolean {
+    return (this.s.ctx.foreignSentences?.get(paraId) ?? []).some((s) => overlaps(s, span));
   }
 
   /**
