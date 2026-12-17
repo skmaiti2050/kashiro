@@ -109,6 +109,24 @@ describe('rememberLints', () => {
     expect(inner.seen).toEqual([['teh cat'], ['BOOM'], ['teh cat'], ['BOOM']]);
   });
 
+  it('a lint still running when the dictionary grows is not remembered', async () => {
+    const inner = countingLinter();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const lintParagraphs = inner.lintParagraphs;
+    inner.lintParagraphs = async (p, language) => {
+      await held;
+      return lintParagraphs(p, language);
+    };
+    const linter = rememberLints(inner);
+    const running = linter.lintParagraphs(paras('teh cat'), 'plaintext');
+    await linter.addWords(['teh']);
+    release();
+    expect((await running).map((c) => c.id)).toEqual(['0:0:3:Spelling']);
+    await linter.lintParagraphs(paras('teh cat'), 'plaintext');
+    expect(inner.seen).toEqual([['teh cat'], ['teh cat']]);
+  });
+
   it('the variant separates entries, for lintParagraphs and lintSpelling', async () => {
     const inner = countingLinter();
     const linter = rememberLints(inner);

@@ -18,6 +18,8 @@ type Entry = { lints: Lint[] } | { error: unknown };
  */
 export function rememberLints(linter: RulesLinter): RulesLinter {
   const entries = new Map<string, Entry>();
+  // Bumped by addWords: a lint that ran across a dictionary change used the old one and must not be remembered.
+  let dictionaryVersion = 0;
 
   const recall = (key: string): Entry | undefined => {
     const entry = entries.get(key);
@@ -43,12 +45,13 @@ export function rememberLints(linter: RulesLinter): RulesLinter {
     lint: (paras: Paragraph[]) => Promise<Candidate[]>,
   ): Promise<Map<string, Entry>> => {
     const paras = [...unseen.values()];
+    const startedAt = dictionaryVersion;
     let candidates: Candidate[];
     try {
       candidates = await lint(paras);
     } catch (error) {
       // Only a lone paragraph is known to be the cause; a larger chunk gets split by the caller (lintInChunks).
-      if (paras.length === 1) remember(keyOf(paras[0].text), { error });
+      if (paras.length === 1 && startedAt === dictionaryVersion) remember(keyOf(paras[0].text), { error });
       throw error;
     }
     const lintsByPara = new Map<number, Lint[]>(paras.map((p) => [p.id, []]));
@@ -56,7 +59,7 @@ export function rememberLints(linter: RulesLinter): RulesLinter {
     const found = new Map<string, Entry>();
     for (const p of paras) {
       const entry = { lints: lintsByPara.get(p.id)! };
-      remember(keyOf(p.text), entry);
+      if (startedAt === dictionaryVersion) remember(keyOf(p.text), entry);
       found.set(p.text, entry);
     }
     return found;
@@ -112,6 +115,7 @@ export function rememberLints(linter: RulesLinter): RulesLinter {
       );
     },
     async addWords(words) {
+      dictionaryVersion++;
       entries.clear(); // a new word can clear a flag in any paragraph, and may stop a crash
       await linter.addWords(words);
     },
