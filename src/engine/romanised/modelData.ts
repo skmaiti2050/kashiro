@@ -16,8 +16,13 @@ export const INDIAN_LANGUAGES = [
 
 export type IndianLanguage = (typeof INDIAN_LANGUAGES)[number];
 
+/** European languages whose words the English checker also flags ("vivre", "gracias"): kept off the card. */
+export const EUROPEAN_LANGUAGES = ['french', 'spanish', 'german', 'portuguese', 'italian'] as const;
+
+export type EuropeanLanguage = (typeof EUROPEAN_LANGUAGES)[number];
+
 export interface RomanisedModelData {
-  format: 2;
+  format: 3;
   /** Longest character n-gram counted (4: "^bha", "hai$"). */
   order: number;
   /**
@@ -26,4 +31,6 @@ export interface RomanisedModelData {
    */
   english: string[];
   indian: Record<IndianLanguage, string[]>;
+  /** Accent-folded a-z words of each language, counted the same way. */
+  european: Record<EuropeanLanguage, string[]>;
 }

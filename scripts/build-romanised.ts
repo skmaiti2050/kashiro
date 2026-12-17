@@ -15,15 +15,26 @@
  * those the English spell checker flags are counted: the others are English loanwords ("park", "railway").
  * The English side is the word frequency list (resources/frequency), minus those Indian-language words.
  *
- * Usage: npm run build:romanised -- <google-dakshina.csv>
+ * The European side (French, Spanish, German, Portuguese, Italian) is wordfreq 3.1.1's top 50,000 words per
+ * language (wordlist='large'), exported one per line as wordfreq-<code>.txt and pinned in deps/assets.json
+ * ("wordfreq-<code>"). Words are accent-folded to a-z, split by word hash, and kept only when the English
+ * checker flags them and they are not Indian training words.
+ *
+ * Usage: npm run build:romanised -- <google-dakshina.csv> <dir-with-wordfreq-files>
  */
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createLinter } from '../src/engine/linter';
 import { wordsByFrequency } from '../src/engine/suggestions/frequency';
-import { INDIAN_LANGUAGES, type IndianLanguage, type RomanisedModelData } from '../src/engine/romanised/modelData';
+import {
+  EUROPEAN_LANGUAGES,
+  INDIAN_LANGUAGES,
+  type EuropeanLanguage,
+  type IndianLanguage,
+  type RomanisedModelData,
+} from '../src/engine/romanised/modelData';
 import { pinnedSha256 } from './deps/assets';
 
 export const PINNED_SHA256 = pinnedSha256('dakshina');
@@ -42,11 +53,21 @@ export const LANGUAGE_CODES: Record<IndianLanguage, string> = {
   punjabi: 'pa',
   urdu: 'ur',
 };
+/** wordfreq language codes of the European languages (file wordfreq-<code>.txt, asset "wordfreq-<code>"). */
+export const EUROPEAN_CODES: Record<EuropeanLanguage, string> = {
+  french: 'fr',
+  spanish: 'es',
+  german: 'de',
+  portuguese: 'pt',
+  italian: 'it',
+};
 
 /** One lowercase a-z word of a romanised sentence: "accha" in "Accha, chalo!". */
 const ROMAN_WORD = /[a-z]+/g;
 /** A frequency-list word made of a-z only ("garden", not "don't"). */
 const AZ_WORD = /^[a-z]+$/;
+/** Unicode combining marks left by NFD: the accent of "é" -> "e" + U+0301. */
+const COMBINING_MARK = /\p{M}/gu;
 /** Words linted together per call when asking the spell checker which words it flags. */
 const LINT_CHUNK = 300;
 
@@ -100,6 +121,17 @@ export function splitOf(sentence: string): Split {
   return bucket === 0 ? 'test' : bucket === 1 ? 'tune' : 'train';
 }
 
+/** The split of a European word: the same hash as splitOf, applied to the word itself. */
+export function wordSplitOf(word: string): Split {
+  return splitOf(word);
+}
+
+/** "être" -> "etre"; undefined when the folded word is not plain a-z ("straße", "aujourd'hui"). */
+export function foldAccents(word: string): string | undefined {
+  const folded = word.normalize('NFD').replace(COMBINING_MARK, '').toLowerCase();
+  return AZ_WORD.test(folded) ? folded : undefined;
+}
+
 /** The lowercase a-z words of a romanised sentence. */
 export function romanWords(sentence: string): string[] {
   return sentence.toLowerCase().match(ROMAN_WORD) ?? [];
@@ -139,35 +171,78 @@ async function flaggedByEnglishChecker(words: string[]): Promise<Set<string>> {
   return flagged;
 }
 
-async function main(): Promise<void> {
-  const inputPath = process.argv[2];
-  if (!inputPath) throw new Error('Usage: npm run build:romanised -- <google-dakshina.csv>');
-  const source = readFileSync(inputPath);
+/** The file's bytes, after checking them against the pinned sha256 of asset `id`. */
+function readPinned(path: string, id: string): Buffer {
+  const source = readFileSync(path);
+  const expected = pinnedSha256(id);
   const actual = createHash('sha256').update(source).digest('hex');
-  if (actual !== PINNED_SHA256) {
-    throw new Error(`Wrong source file: sha256 is ${actual}, expected ${PINNED_SHA256} (Dakshina mirror google-dakshina.csv).`);
+  if (actual !== expected) throw new Error(`Wrong source file ${path}: sha256 is ${actual}, expected ${expected} (asset "${id}").`);
+  return source;
+}
+
+/** The distinct words of each Indian language's sentences in `split`, not yet filtered by the checker. */
+function indianWordsOf(datasetPath: string, split: Split): Map<IndianLanguage, string[]> {
+  const rows = parseDataset(readPinned(datasetPath, 'dakshina').toString('utf8'));
+  const wordsOf = (code: string) =>
+    [...new Set(rows.filter((r) => r.language === code && splitOf(r.roman) === split).flatMap((r) => romanWords(r.roman)))].sort();
+  return new Map(INDIAN_LANGUAGES.map((language) => [language, wordsOf(LANGUAGE_CODES[language])]));
+}
+
+/**
+ * Each European language's folded, distinct words in `split` that the English checker flags and that are not
+ * in `indianWords` (a word in both would teach the two sides the same thing).
+ */
+async function europeanWordsOf(dir: string, split: Split, indianWords: Set<string>): Promise<Record<EuropeanLanguage, string[]>> {
+  const wordsOf = new Map<EuropeanLanguage, string[]>();
+  for (const language of EUROPEAN_LANGUAGES) {
+    const code = EUROPEAN_CODES[language];
+    const lines = readPinned(join(dir, `wordfreq-${code}.txt`), `wordfreq-${code}`).toString('utf8').split('\n');
+    const folded = new Set(lines.map((line) => foldAccents(line.trim())).filter((w): w is string => w !== undefined));
+    wordsOf.set(language, [...folded].filter((w) => wordSplitOf(w) === split && !indianWords.has(w)).sort());
   }
-  const rows = parseDataset(source.toString('utf8'));
-  const trainWords = (code: string) =>
-    [...new Set(rows.filter((r) => r.language === code && splitOf(r.roman) === 'train').flatMap((r) => romanWords(r.roman)))].sort();
-  const wordsOf = new Map(INDIAN_LANGUAGES.map((language) => [language, trainWords(LANGUAGE_CODES[language])]));
+  const flagged = await flaggedByEnglishChecker([...new Set([...wordsOf.values()].flat())].sort());
+  return Object.fromEntries(EUROPEAN_LANGUAGES.map((l) => [l, wordsOf.get(l)!.filter((w) => flagged.has(w))])) as Record<
+    EuropeanLanguage,
+    string[]
+  >;
+}
+
+/**
+ * The held-out European words (`split` "test" or "tune"), filtered exactly as the training words are. `dir`
+ * holds google-dakshina.csv and the wordfreq-<code>.txt files. Lints every Indian training word, so it is slow.
+ */
+export async function europeanTestWords(dir: string, split: 'test' | 'tune'): Promise<Record<EuropeanLanguage, string[]>> {
+  const indian = indianWordsOf(join(dir, 'google-dakshina.csv'), 'train');
+  const flagged = await flaggedByEnglishChecker([...new Set([...indian.values()].flat())].sort());
+  return europeanWordsOf(dir, split, flagged);
+}
+
+async function main(): Promise<void> {
+  const [inputPath, europeanDir] = process.argv.slice(2);
+  if (!inputPath || !europeanDir) throw new Error('Usage: npm run build:romanised -- <google-dakshina.csv> <dir-with-wordfreq-files>');
+  const wordsOf = indianWordsOf(inputPath, 'train');
   const flagged = await flaggedByEnglishChecker([...new Set([...wordsOf.values()].flat())].sort());
   for (const [language, words] of wordsOf) wordsOf.set(language, words.filter((w) => flagged.has(w)));
   // The frequency list holds romanised words from the web too ("kiya", "hain"): they are not English here.
   const indian = new Set([...wordsOf.values()].flat());
   const english = wordsByFrequency().filter((w) => AZ_WORD.test(w) && !indian.has(w));
+  const european = await europeanWordsOf(europeanDir, 'train', indian);
 
   const data: RomanisedModelData = {
-    format: 2,
+    format: 3,
     order: ORDER,
     english: countNgrams(english),
     indian: Object.fromEntries(INDIAN_LANGUAGES.map((l) => [l, countNgrams(wordsOf.get(l)!)])) as RomanisedModelData['indian'],
+    european: Object.fromEntries(EUROPEAN_LANGUAGES.map((l) => [l, countNgrams(european[l])])) as RomanisedModelData['european'],
   };
   const outputPath = resolve(dirname(fileURLToPath(import.meta.url)), '../resources/romanised/romanised-ngrams.json');
   mkdirSync(dirname(outputPath), { recursive: true });
   const output = JSON.stringify(data);
   writeFileSync(outputPath, output);
-  const counts = INDIAN_LANGUAGES.map((l) => `${l} ${wordsOf.get(l)!.length}`).join(', ');
+  const counts = [
+    ...INDIAN_LANGUAGES.map((l) => `${l} ${wordsOf.get(l)!.length}`),
+    ...EUROPEAN_LANGUAGES.map((l) => `${l} ${european[l].length}`),
+  ].join(', ');
   console.log(`${counts}, english ${english.length} words; ${output.length} bytes -> ${outputPath}`);
 }
 
