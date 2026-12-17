@@ -140,6 +140,21 @@ describe('Indian-English word list', () => {
   });
 });
 
+describe('added words keep their case rules (Harper 3 upgrade guard)', () => {
+  it.each([
+    ['Kashiro works.', []],
+    ['We like kashiro.', ['kashiro']],
+    ['KASHIRO works.', ['KASHIRO']],
+    ['We like zorblat.', []],
+    ['Zorblat works.', []],
+    ['ZORBLAT works.', []],
+  ])('%s → spelling flags %j', async (text, flagged) => {
+    const l = await createLinter('American', ['Kashiro', 'zorblat']);
+    const found = await l.lintParagraphs([para(text)], 'plaintext');
+    expect(found.filter((c) => c.kind === 'Spelling').map((c) => c.original)).toEqual(flagged);
+  });
+});
+
 describe('TECH_WORDS list', () => {
   it('is a plain sorted list of at most 150 unique lowercase words', async () => {
     const { TECH_WORDS } = await import('@/engine/wordlists/tech');
