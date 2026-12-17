@@ -12,7 +12,7 @@ import { EN_IN_WORDS } from '../../src/engine/wordlists/en-IN';
 import { TECH_WORDS } from '../../src/engine/wordlists/tech';
 import { COMMON_WORDS } from '../../src/engine/wordlists/common';
 import { wordsByFrequency } from '../../src/engine/suggestions/frequency';
-import { EUROPEAN_LANGUAGES, INDIAN_LANGUAGES, type RomanisedModelData } from '../../src/engine/romanised/modelData';
+import { INDIAN_LANGUAGES, type RomanisedModelData } from '../../src/engine/romanised/modelData';
 import { compareText } from './licences';
 
 const DICTIONARY = 'resources/dictionary/oewn.json.gz';
@@ -80,9 +80,6 @@ export async function buildDataSnapshot(root: string): Promise<DataSnapshot> {
   model.english.forEach((row, i) => (wordlists[`romanised english order ${i + 1}`] = ngramSummary(row)));
   for (const language of INDIAN_LANGUAGES) {
     model.indian[language].forEach((row, i) => (wordlists[`romanised ${language} order ${i + 1}`] = ngramSummary(row)));
-  }
-  for (const language of EUROPEAN_LANGUAGES) {
-    model.european[language].forEach((row, i) => (wordlists[`romanised ${language} order ${i + 1}`] = ngramSummary(row)));
   }
 
   const senses = Object.values(data.entries).reduce((n, rows) => n + rows.length, 0);
